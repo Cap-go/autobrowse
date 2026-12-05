@@ -138,6 +138,8 @@ jobs:
       app_version: ${{ steps.release-type.outputs.app_version }}
       # package.json version at the release tag = native version of the newest released binaries.
       released_version: ${{ steps.release-type.outputs.released_version }}
+      # Commit of the release tag when detection ran, so later jobs can tell if it moved.
+      tag_sha: ${{ steps.release-type.outputs.tag_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -263,7 +265,17 @@ jobs:
             exit 1
           fi
 
+
+          # 6. Native binaries ask for CapacitorUpdater.defaultChannel from capacitor.config.ts, so a native
+          #    release for another channel would ship binaries that follow the wrong channel.
+          DEFAULT_CHANNEL="$(sed -n "s/^[[:space:]]*defaultChannel:[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" capacitor.config.ts | head -n 1)"
+          if [[ "$RELEASE_TYPE" == "native" && "$CAPGO_CHANNEL" != "$DEFAULT_CHANNEL" ]]; then
+            echo "::error::Native releases must target '${DEFAULT_CHANNEL}' (CapacitorUpdater.defaultChannel in capacitor.config.ts); '${CAPGO_CHANNEL}' binaries would still follow '${DEFAULT_CHANNEL}'. Use a live update for this channel, or change defaultChannel first." >&2
+            exit 1
+          fi
+
           {
+            echo "tag_sha=$TAG_SHA"
             echo "release_type=$RELEASE_TYPE"
             echo "app_version=$APP_VERSION"
             echo "released_version=$RELEASED_VERSION"
@@ -285,6 +297,20 @@ jobs:
         with:
           name: dist
           path: dist
+      - name: Check the release tag has not moved since detection
+        # A re-run of a failed job reuses detect-release's old outputs (version floor, compatibility
+        # decision). If a native release moved the tag since then, those are stale: stop before the
+        # upload could replace the newer baseline. Re-run the whole workflow instead.
+        env:
+          DETECTED_TAG_SHA: ${{ needs.detect-release.outputs.tag_sha }}
+        run: |
+          RELEASE_TAG="capgo-native-${CAPGO_CHANNEL}"
+          git fetch --force --quiet origin "+refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
+          LIVE_SHA="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
+          if [[ "$LIVE_SHA" != "$DETECTED_TAG_SHA" ]]; then
+            echo "::error::${RELEASE_TAG} moved from ${DETECTED_TAG_SHA::7} to ${LIVE_SHA::7} after detection (a newer native release shipped). Re-run the whole workflow, not only this job." >&2
+            exit 1
+          fi
       - name: Use the metadata update strategy on the channel
         env:
           CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
