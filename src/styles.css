@@ -2880,6 +2880,12 @@ svg {
     transform: none;
   }
 
+  /* The drag helper sets an inline slide transition on release; inline
+     styles need !important to be overridden. */
+  .sheet {
+    transition: none !important;
+  }
+
   .toast.out {
     transform: translateX(-50%);
   }
