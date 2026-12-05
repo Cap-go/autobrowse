@@ -2728,12 +2728,15 @@ svg {
 }
 
 /* Small icon controls keep their look but get a 44pt hit area
-   (Apple HIG 44pt, Material 48dp). The pseudo-element is invisible. */
+   (Apple HIG 44pt, Material 48dp). The pseudo-element is invisible.
+   Sideways it grows by at most half the gap to the next control, so an
+   enlarged area never covers (and steals taps from) a neighbor. */
 .addr-action,
 .ask-send,
 .answer-action,
 .send,
-.mic {
+.mic,
+.addressbar .icon-btn {
   position: relative;
 }
 
@@ -2750,8 +2753,37 @@ svg {
   inset: -6px;
 }
 
-.addressbar .icon-btn {
-  position: relative;
+/* 8px gaps: address field | reload, mic | send. */
+.addr-action::before,
+.send::before,
+.mic::before {
+  inset: -6px -4px;
+}
+
+/* 6px gap to the answer field. */
+.ask-send::before {
+  inset: -6px -3px;
+}
+
+/* 4px gaps between the address bar controls. */
+.addressbar .icon-btn::before,
+.tabs-btn::before {
+  inset: -6px -2px;
+}
+
+/* Copy and Report sat 2px apart: give each a real 44px-wide slot instead
+   (icons unchanged), and keep the first icon aligned with the answer text. */
+.answer-actions {
+  gap: 0;
+  margin-left: -5px;
+}
+
+.answer-action {
+  width: 44px;
+}
+
+.answer-action::before {
+  inset: -5px 0;
 }
 
 /* Press feedback lands with the finger (no delay), like native controls.

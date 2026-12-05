@@ -192,6 +192,11 @@ export class App {
       track.style.transition = '';
       if (!dragging) return;
       dragging = false;
+      // A cancelled touch (system gesture, alert...) never pages: snap back.
+      if (e.type === 'touchcancel') {
+        update();
+        return;
+      }
       const dx = (e.changedTouches[0]?.clientX ?? 0) - startX;
       // Settle on distance or on a quick flick, like native paging.
       const velocity = Math.abs(dx) / Math.max(1, e.timeStamp - startAt);
