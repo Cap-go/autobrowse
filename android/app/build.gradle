@@ -42,9 +42,13 @@ android {
     }
 }
 
+// Cloud builders (Capgo Build, fastlane) sign through the Android Gradle
+// plugin's injected signing properties instead of the variables above.
+def injectedSigning = project.hasProperty('android.injected.signing.store.file')
+
 tasks.matching { it.name == 'validateSigningRelease' || it.name == 'packageReleaseBundle' }.configureEach {
     doFirst {
-        if (!uploadStore) throw new GradleException('Set Android upload signing environment variables or android/keystore.properties before building a release.')
+        if (!uploadStore && !injectedSigning) throw new GradleException('Set Android upload signing environment variables or android/keystore.properties before building a release.')
     }
 }
 
