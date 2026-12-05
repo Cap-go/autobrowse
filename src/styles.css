@@ -14,7 +14,6 @@
   --panel-2: #1d2230;
   --text: #f4f6fb;
   --muted: #98a1b3;
-  --faint: #848c9d;
   --accent: #34d399;
   --accent-2: #0ea5e9;
   --accent-ink: #04130e;
@@ -48,7 +47,6 @@
     --panel-2: #f1f3f8;
     --text: #0d1220;
     --muted: #5b6475;
-    --faint: #626a7c;
     --accent: #10b981;
     --accent-text: #047857;
     --danger: #c53030;
@@ -735,6 +733,8 @@ h3 {
 }
 
 .backdrop.closing .sheet {
+  /* Stop a running entrance, or it keeps control of transform. */
+  animation: none;
   transform: translateY(100%);
   transition: transform var(--dur-base) var(--ease-out);
 }
@@ -1622,7 +1622,8 @@ h3 {
   --panel-2: #3d3d3d;
   --text: #ececec;
   --muted: #b4b4b4;
-  --faint: #8f8f8f;
+  /* Only --faint declaration for dark: 5.1:1 on --panel, 6.2:1 on --bg. */
+  --faint: #a0a0a0;
   --border: rgba(255, 255, 255, 0.08);
   font-family:
     ui-sans-serif,
@@ -1640,7 +1641,8 @@ h3 {
     --panel-2: #e8e8e8;
     --text: #0d0d0d;
     --muted: #5d5d5d;
-    --faint: #8f8f8f;
+    /* Only --faint declaration for light: 4.7:1 or more on every light surface. */
+    --faint: #666666;
     --border: rgba(0, 0, 0, 0.08);
   }
 }
@@ -2783,6 +2785,7 @@ button.primary.danger {
   .slides,
   .steps-chevron,
   .dot,
+  .mic.listening,
   #app {
     transition: none !important;
   }
