@@ -92,8 +92,11 @@ permissions:
 # Queue releases instead of cancelling them: a cancelled job does not stop the
 # Capgo cloud build it started, which then blocks the next build slot.
 concurrency:
-  group: capgo-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # One release at a time per channel, across every ref, from detection through the tag move, so two
+  # releases can never race on the release tag. Pull request runs get their own group and only cancel
+  # each other, never a release.
+  group: ${{ github.event_name == 'pull_request' && format('capgo-pr-{0}', github.ref) || format('capgo-release-{0}', github.event.inputs.channel || 'production') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   APP_ID: app.capgo.browser
@@ -399,6 +402,10 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history and tags, to check the release tag only moves forward.
+          fetch-depth: 0
+          fetch-tags: true
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
@@ -427,9 +434,21 @@ jobs:
             --comment "native ${APP_VERSION} baseline, GitHub ${GITHUB_SHA::7}" \
             --delta \
             --min-update-version "$APP_VERSION" \
+            --ignore-checksum-check \
             --version-exists-ok \
             -a "$CAPGO_TOKEN"
       - name: Move the release tag to this commit
         run: |
+          RELEASE_TAG="capgo-native-${CAPGO_CHANNEL}"
+          # The tag only ever moves forward along history: refuse if it already points at a commit
+          # this one does not descend from (another release got there first). The lease makes the
+          # push fail if the tag changed after we read it.
+          git fetch --force --quiet origin "+refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
+          OLD_SHA="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
+          if ! git merge-base --is-ancestor "$OLD_SHA" "$GITHUB_SHA"; then
+            echo "::error::${RELEASE_TAG} is at ${OLD_SHA}, which ${GITHUB_SHA} does not descend from. Not moving it backward." >&2
+            exit 1
+          fi
           git tag -f "$RELEASE_TAG" "$GITHUB_SHA"
-          git push -f origin "refs/tags/$RELEASE_TAG"
+          git push --force-with-lease="refs/tags/${RELEASE_TAG}:${OLD_SHA}" origin "refs/tags/${RELEASE_TAG}"
+          echo "${RELEASE_TAG}: ${OLD_SHA} -> ${GITHUB_SHA}"
