@@ -138,8 +138,9 @@ jobs:
       app_version: ${{ steps.release-type.outputs.app_version }}
       # package.json version at the release tag = native version of the newest released binaries.
       released_version: ${{ steps.release-type.outputs.released_version }}
-      # Commit of the release tag when detection ran, so later jobs can tell if it moved.
-      tag_sha: ${{ steps.release-type.outputs.tag_sha }}
+      # Release tag object as detection saw it (tag object for an annotated tag, which carries the
+      # native-version note), so later jobs can tell if it moved or was re-annotated.
+      tag_ref: ${{ steps.release-type.outputs.tag_ref }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -182,7 +183,12 @@ jobs:
           # annotated "native-version=<version>"; for the one-time bootstrap tag, annotate it with the
           # version of the shipped binaries (they can differ from package.json before the first CI
           # native release). A tag without that note falls back to package.json at the tag.
-          RELEASED_VERSION="$(git for-each-ref --format='%(contents)' "refs/tags/${RELEASE_TAG}" | sed -n 's/^native-version=//p' | head -n 1)"
+          # Only an annotated tag has its own message (for a lightweight tag, %(contents) is the commit's).
+          TAG_REF="$(git rev-parse "refs/tags/${RELEASE_TAG}")"
+          RELEASED_VERSION=
+          if [[ "$(git cat-file -t "$TAG_REF")" == "tag" ]]; then
+            RELEASED_VERSION="$(git for-each-ref --format='%(contents)' "refs/tags/${RELEASE_TAG}" | sed -n 's/^native-version=//p' | head -n 1)"
+          fi
           if [[ -z "$RELEASED_VERSION" ]]; then
             RELEASED_VERSION="$(git show "${TAG_SHA}:package.json" | jq -r '.version // empty')"
           fi
@@ -275,7 +281,7 @@ jobs:
           fi
 
           {
-            echo "tag_sha=$TAG_SHA"
+            echo "tag_ref=$TAG_REF"
             echo "release_type=$RELEASE_TYPE"
             echo "app_version=$APP_VERSION"
             echo "released_version=$RELEASED_VERSION"
@@ -302,13 +308,15 @@ jobs:
         # decision). If a native release moved the tag since then, those are stale: stop before the
         # upload could replace the newer baseline. Re-run the whole workflow instead.
         env:
-          DETECTED_TAG_SHA: ${{ needs.detect-release.outputs.tag_sha }}
+          DETECTED_TAG_REF: ${{ needs.detect-release.outputs.tag_ref }}
         run: |
           RELEASE_TAG="capgo-native-${CAPGO_CHANNEL}"
           git fetch --force --quiet origin "+refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
-          LIVE_SHA="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
-          if [[ "$LIVE_SHA" != "$DETECTED_TAG_SHA" ]]; then
-            echo "::error::${RELEASE_TAG} moved from ${DETECTED_TAG_SHA::7} to ${LIVE_SHA::7} after detection (a newer native release shipped). Re-run the whole workflow, not only this job." >&2
+          # Compare the raw tag ref: re-annotating the same commit with a new native-version also
+          # changes the floor this job would use.
+          LIVE_REF="$(git rev-parse "refs/tags/${RELEASE_TAG}")"
+          if [[ "$LIVE_REF" != "$DETECTED_TAG_REF" ]]; then
+            echo "::error::${RELEASE_TAG} changed from ${DETECTED_TAG_REF::7} to ${LIVE_REF::7} after detection (a newer native release or a new native-version note). Re-run the whole workflow, not only this job." >&2
             exit 1
           fi
       - name: Use the metadata update strategy on the channel
