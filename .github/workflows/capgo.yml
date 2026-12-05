@@ -325,6 +325,7 @@ jobs:
         # publish when the channel already holds a bundle from a later run.
         env:
           CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
+          RELEASED_VERSION: ${{ needs.detect-release.outputs.released_version }}
         run: |
           : "${CAPGO_TOKEN:?Missing CAPGO_TOKEN secret}"
           # Fail closed: if the channel's bundle cannot be read, this run cannot prove it is the newest.
@@ -342,6 +343,13 @@ jobs:
           echo "Channel ${CAPGO_CHANNEL} bundle: ${CURRENT:-none} (run ${CURRENT_RUN:-n/a}); this run: ${GITHUB_RUN_NUMBER}"
           if [[ -n "$CURRENT_RUN" && "$CURRENT_RUN" -gt "$GITHUB_RUN_NUMBER" ]]; then
             echo "::error::${CAPGO_CHANNEL} already has ${CURRENT} from run ${CURRENT_RUN}, newer than this run (${GITHUB_RUN_NUMBER}). Not replacing it with an older build." >&2
+            exit 1
+          fi
+          # A native baseline on the channel whose version is not the release tag's means a native
+          # release uploaded its baseline but did not move the tag. Publishing a live update now would
+          # replace that baseline's floor with the older tag version: finish that release first.
+          if [[ "$CURRENT" == *"+native."* && "${CURRENT%%+*}" != "$RELEASED_VERSION" ]]; then
+            echo "::error::${CAPGO_CHANNEL} holds native baseline ${CURRENT}, but ${RELEASE_TAG:-the release tag} records ${RELEASED_VERSION}: a native release did not finish moving the tag. Re-run its failed job (or move the tag) before publishing live updates." >&2
             exit 1
           fi
       - name: Use the metadata update strategy on the channel
