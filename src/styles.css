@@ -21,6 +21,7 @@
   --danger: #f87171;
   /* Accent as text or icon color: AA contrast on both themes' surfaces. */
   --accent-text: var(--accent);
+  --danger-ink: var(--accent-ink);
   --border: rgba(255, 255, 255, 0.08);
   --radius: 18px;
   /* Motion tokens: reuse these instead of inventing new curves. */
@@ -51,6 +52,7 @@
     --accent: #10b981;
     --accent-text: #047857;
     --danger: #c53030;
+    --danger-ink: #ffffff;
     --border: rgba(13, 18, 32, 0.08);
   }
 }
@@ -167,7 +169,7 @@ h3 {
 }
 
 .fade-in {
-  animation: fade-in 0.28s ease-out;
+  animation: fade-in var(--dur-base) var(--ease-out);
 }
 
 @keyframes fade-in {
@@ -192,8 +194,8 @@ h3 {
   justify-content: center;
   gap: 8px;
   transition:
-    transform 0.12s ease,
-    opacity 0.12s ease;
+    transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-press) var(--ease-out);
 }
 
 .primary:active,
@@ -201,7 +203,7 @@ h3 {
 .chip:active,
 .suggestion:active,
 .row:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 .primary {
@@ -287,7 +289,7 @@ h3 {
 .slides {
   display: flex;
   height: 100%;
-  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform var(--dur-sheet) var(--ease-drawer);
 }
 
 .slide {
@@ -526,7 +528,7 @@ h3 {
   font-size: 15.5px;
   white-space: pre-wrap;
   word-wrap: break-word;
-  animation: fade-in 0.2s ease-out;
+  animation: fade-in var(--dur-base) var(--ease-out);
 }
 
 .bubble.user {
@@ -564,7 +566,7 @@ h3 {
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 6px 12px 6px 8px;
-  animation: fade-in 0.2s ease-out;
+  animation: fade-in var(--dur-base) var(--ease-out);
 }
 
 .tool-chip .icon {
@@ -702,7 +704,7 @@ h3 {
   place-items: center;
   background: var(--accent);
   color: var(--accent-ink);
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-fast) ease;
 }
 
 .send:disabled {
@@ -723,12 +725,18 @@ h3 {
   align-items: flex-end;
   justify-content: center;
   z-index: 10;
-  animation: backdrop-in 0.2s ease-out;
+  animation: backdrop-in var(--dur-base) var(--ease-out);
 }
 
+/* Exit the way the sheet entered: it slides down while the backdrop fades. */
 .backdrop.closing {
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.backdrop.closing .sheet {
+  transform: translateY(100%);
+  transition: transform var(--dur-base) var(--ease-out);
 }
 
 @keyframes backdrop-in {
@@ -745,7 +753,7 @@ h3 {
   background: var(--bg-2);
   border-radius: 24px 24px 0 0;
   padding: 8px 18px calc(var(--safe-bottom) + 18px);
-  animation: sheet-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: sheet-in var(--dur-sheet) var(--ease-drawer);
 }
 
 @keyframes sheet-in {
@@ -860,15 +868,6 @@ h3 {
   color: var(--danger);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-
 /* ---------- Agent browser (native webview laid over .browser-slot) ---------- */
 
 .browser-slot,
@@ -980,12 +979,24 @@ h3 {
   border: 1px solid var(--border);
   font-size: 14px;
   z-index: 20;
-  animation: fade-in 0.2s ease-out;
-  transition: opacity 0.3s ease;
+  animation: toast-in var(--dur-base) var(--ease-out);
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out);
+}
+
+/* The toast is centered with translateX(-50%): every frame must keep it, or
+   it slides in sideways. It leaves the way it came. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
 }
 
 .toast.out {
   opacity: 0;
+  transform: translate(-50%, 8px);
 }
 
 .send.stop {
@@ -1456,7 +1467,7 @@ h3 {
   flex-direction: column;
   background: var(--bg);
   padding: calc(var(--safe-top) + 4px) var(--safe-right) calc(var(--safe-bottom) + 10px) var(--safe-left);
-  animation: fade-in 0.18s ease-out;
+  animation: fade-in var(--dur-base) var(--ease-out);
 }
 
 .tabs-head {
@@ -1685,7 +1696,7 @@ body {
   font-size: 16px;
   line-height: 1.55;
   word-wrap: break-word;
-  animation: fade-in 0.2s ease-out;
+  animation: fade-in var(--dur-base) var(--ease-out);
 }
 
 .msg.user {
@@ -1807,7 +1818,7 @@ body {
 }
 
 .steps-chevron {
-  transition: transform 0.2s ease;
+  transition: transform var(--dur-base) var(--ease-out);
 }
 
 .steps.open .steps-chevron {
@@ -1987,7 +1998,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  animation: fade-in 0.2s ease-out;
+  animation: fade-in var(--dur-base) var(--ease-out);
 }
 
 .link-card p {
@@ -2042,7 +2053,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: fade-in 0.2s ease-out;
+  animation: fade-in var(--dur-base) var(--ease-out);
 }
 
 .ask-question {
@@ -2327,7 +2338,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: fade-in 0.2s ease-out;
+  animation: fade-in var(--dur-base) var(--ease-out);
 }
 
 .file-head {
@@ -2563,7 +2574,7 @@ body {
 
 /* Tab grid opens instantly with a short, light animation. */
 .tabs-overlay {
-  animation: tabs-in 0.16s ease-out;
+  animation: tabs-in var(--dur-fast) var(--ease-out);
 }
 
 @keyframes tabs-in {
@@ -2728,6 +2739,70 @@ body {
 
 button.primary.danger {
   background: var(--danger);
+  color: var(--danger-ink);
+}
+
+/* Reduced motion: keep short opacity fades that explain what changed, drop
+   movement and scaling. Loaders keep spinning: they are the only signal of
+   work in progress. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes tabs-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.5;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+
+  .slides,
+  .steps-chevron,
+  .dot,
+  #app {
+    transition: none !important;
+  }
+
+  .backdrop.closing .sheet {
+    transform: none;
+  }
+
+  .toast.out {
+    transform: translateX(-50%);
+  }
+
+  /* Declared last so these keyframes and rules win over the ones above. */
+  .primary:active,
+  .secondary:active,
+  .chip:active,
+  .suggestion:active,
+  .row:active {
+    transform: none;
+  }
 }
 
 /* =========================================================
