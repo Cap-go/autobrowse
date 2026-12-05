@@ -27,6 +27,7 @@ import { sendReport } from './report';
 import { VoiceInput } from './voice';
 import { hasAiConsent } from './ai-consent';
 import { DuoNavigation } from './duo-navigation';
+import { haptics } from './haptics';
 
 export interface BrowserScreenHost {
   creds(): OAuthCredentialRecord | null;
@@ -660,9 +661,11 @@ export class BrowserScreen {
       }
       if (tab.pageShare < SNAP_EDGE) {
         tab.pageShare = 0.55;
+        haptics.light();
         this.setMode(tab, 'chat');
       } else if (tab.pageShare > 1 - SNAP_EDGE) {
         tab.pageShare = 0.55;
+        haptics.light();
         this.setMode(tab, 'page');
       } else {
         this.setMode(tab, 'split');
@@ -873,6 +876,7 @@ export class BrowserScreen {
         }
       };
       mic.classList.add('listening');
+      haptics.light();
       mic.replaceChildren(icon('stop'));
       this.input.placeholder = 'Listening… tap ■ when done';
       try {
@@ -1033,6 +1037,7 @@ export class BrowserScreen {
         turn.append(this.answerActions(final, text, pageUrl ?? tab.browser.url));
       }
       tab.lastText = final.replace(/\s+/g, ' ').slice(0, 120);
+      if (!tab.stopRequested) haptics.success();
       if (tab !== this.active) toast(`Tab ${this.tabs.indexOf(tab) + 1}: agent finished`);
     } catch (error) {
       if (!current()) return;
@@ -1041,6 +1046,7 @@ export class BrowserScreen {
         tab.lastText = 'Stopped.';
       } else {
         answer.classList.add('error');
+        haptics.error();
         answer.textContent = friendlyError(error);
         tab.lastText = answer.textContent;
         turn.append(this.recoveryActions(tab, error));
@@ -1113,6 +1119,7 @@ export class BrowserScreen {
         const b = h('button', { class: 'report-reason', type: 'button', role: 'radio', 'aria-checked': 'false' }, label);
         b.addEventListener('click', () => {
           reason = value;
+          haptics.light();
           for (const el of choices.querySelectorAll('.report-reason')) el.setAttribute('aria-checked', String(el === b));
           send.disabled = false;
         });
@@ -1136,10 +1143,12 @@ export class BrowserScreen {
       try {
         await sendReport({ reason, note: note.value.trim(), answer, prompt, pageUrl: pageUrl ?? '' });
         close();
+        haptics.success();
         toast('Thanks, your report was sent.');
       } catch {
         send.disabled = false;
         send.textContent = 'Send report';
+        haptics.error();
         toast('Could not send the report. Try again.');
       }
     });
@@ -1170,7 +1179,7 @@ export class BrowserScreen {
           h(
             'div',
             { class: 'ask-options' },
-            ...req.options.map((option) => h('button', { class: 'ask-option', type: 'button', onclick: () => done(option) }, option)),
+            ...req.options.map((option) => h('button', { class: 'ask-option', type: 'button', onclick: () => { haptics.light(); done(option); } }, option)),
           ),
         );
       }
@@ -1224,6 +1233,7 @@ export class BrowserScreen {
         reveal.replaceChildren(icon(field.type === 'password' ? 'eye' : 'eyeOff'));
       });
       const remember = h('input', { type: 'checkbox' });
+      remember.addEventListener('change', () => haptics.light());
       const save = h('button', { class: 'primary', type: 'submit', disabled: true }, 'Use securely');
       const cancel = h('button', { class: 'ghost', type: 'button' }, 'Cancel');
       field.addEventListener('input', () => {

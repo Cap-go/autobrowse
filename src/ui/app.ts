@@ -8,6 +8,7 @@ import { parseDeepLink } from '../deeplink';
 import { hasAiConsent, requestAiConsent, setAiConsent } from './ai-consent';
 import { BrowserScreen } from './browser-screen';
 import { h, icon } from './dom';
+import { haptics } from './haptics';
 import { friendlyError, openExternal, row, toast } from './helpers';
 import { vault } from '../secrets/vault';
 import { Capacitor } from '@capacitor/core';
@@ -201,7 +202,9 @@ export class App {
       // Settle on distance or on a quick flick, like native paging.
       const velocity = Math.abs(dx) / Math.max(1, e.timeStamp - startAt);
       if (Math.abs(dx) > 50 || (Math.abs(dx) > 20 && velocity > 0.4)) {
-        index = Math.min(ONBOARDING.length - 1, Math.max(0, index + (dx < 0 ? 1 : -1)));
+        const next = Math.min(ONBOARDING.length - 1, Math.max(0, index + (dx < 0 ? 1 : -1)));
+        if (next !== index) haptics.light();
+        index = next;
       }
       update();
     };
