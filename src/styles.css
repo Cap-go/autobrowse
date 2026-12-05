@@ -55,6 +55,9 @@ body {
   color: var(--text);
   overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
+  /* Keep text size stable on rotation; OS text settings still apply. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 #app {
@@ -71,9 +74,17 @@ textarea {
 }
 
 button {
-  cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+/* Pointer cursor only where there is a mouse; touch controls have none. */
+@media (hover: hover) and (pointer: fine) {
+  button {
+    cursor: pointer;
+  }
 }
 
 button:focus-visible,
@@ -1143,7 +1154,8 @@ h3 {
   border: 0;
   background: transparent;
   outline: none;
-  font-size: 15px;
+  /* 16px or larger: iOS zooms into smaller fields on focus. */
+  font-size: 16px;
   text-align: center;
   color: var(--text);
 }
@@ -2068,7 +2080,7 @@ body {
   border: 0;
   background: transparent;
   outline: none;
-  font-size: 15px;
+  font-size: 16px;
   padding: 7px 0;
 }
 
@@ -2684,7 +2696,7 @@ body {
   background: var(--panel);
   border-radius: 14px;
   padding: 12px 14px;
-  font-size: 15px;
+  font-size: 16px;
   resize: none;
   color: var(--text);
 }
@@ -2704,4 +2716,58 @@ body {
 
 button.primary.danger {
   background: var(--danger);
+}
+
+/* =========================================================
+   Native feel: touch targets and press feedback
+   ========================================================= */
+
+img,
+svg {
+  -webkit-user-drag: none;
+}
+
+/* Small icon controls keep their look but get a 44pt hit area
+   (Apple HIG 44pt, Material 48dp). The pseudo-element is invisible. */
+.addr-action,
+.ask-send,
+.answer-action,
+.send,
+.mic {
+  position: relative;
+}
+
+.addr-action::before,
+.ask-send::before,
+.answer-action::before,
+.send::before,
+.mic::before,
+.addressbar .icon-btn::before,
+.tabs-btn::before,
+.tab-close::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.addressbar .icon-btn {
+  position: relative;
+}
+
+/* Press feedback lands with the finger (no delay), like native controls.
+   The action itself still runs on click, so dragging off cancels it. */
+.ghost:active,
+.addr-action:active,
+.tabs-btn:active,
+.mic:active,
+.pill:active,
+.steps-head:active,
+.report-reason:active,
+.tab-close:active {
+  opacity: 0.6;
+}
+
+.send:not(:disabled):active,
+.ask-send:active {
+  transform: scale(0.94);
 }

@@ -166,12 +166,16 @@ export class App {
     const viewport = h('div', { class: 'slides-viewport' }, track);
     let startX = 0;
     let startY = 0;
+    let startAt = 0;
     let dragging = false;
     viewport.addEventListener('touchstart', (e) => {
       startX = e.touches[0]?.clientX ?? 0;
       startY = e.touches[0]?.clientY ?? 0;
+      startAt = e.timeStamp;
       dragging = false;
     }, { passive: true });
+    // Passive: `touch-action: pan-y` on the viewport already stops the browser
+    // from handling horizontal moves, so there is nothing to preventDefault().
     viewport.addEventListener('touchmove', (e) => {
       const dx = (e.touches[0]?.clientX ?? 0) - startX;
       const dy = (e.touches[0]?.clientY ?? 0) - startY;
@@ -180,17 +184,18 @@ export class App {
         track.style.transition = 'none';
       }
       if (!dragging) return;
-      e.preventDefault();
       // Resist at the ends.
       const atEdge = (index === 0 && dx > 0) || (index === ONBOARDING.length - 1 && dx < 0);
       track.style.transform = `translateX(calc(${-index * 100}% + ${atEdge ? dx / 3 : dx}px))`;
-    }, { passive: false });
+    }, { passive: true });
     const endSwipe = (e: TouchEvent): void => {
       track.style.transition = '';
       if (!dragging) return;
       dragging = false;
       const dx = (e.changedTouches[0]?.clientX ?? 0) - startX;
-      if (Math.abs(dx) > 50) {
+      // Settle on distance or on a quick flick, like native paging.
+      const velocity = Math.abs(dx) / Math.max(1, e.timeStamp - startAt);
+      if (Math.abs(dx) > 50 || (Math.abs(dx) > 20 && velocity > 0.4)) {
         index = Math.min(ONBOARDING.length - 1, Math.max(0, index + (dx < 0 ? 1 : -1)));
       }
       update();

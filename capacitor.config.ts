@@ -12,6 +12,11 @@ const config: CapacitorConfig = {
     // The UI manages its own scrolling; never let iOS scroll the whole app
     // (it pushed the address bar away when the keyboard opened).
     scrollEnabled: false,
+    // Long-press on a link must not open a Safari preview over the app.
+    allowsLinkPreview: false,
+    // Info.plist forces dark mode on iOS: match the dark app background so
+    // rotation and keyboard transitions never show a black edge.
+    backgroundColor: '#212121',
   },
   plugins: {
     SecureStoragePlugin: {},
