@@ -440,6 +440,19 @@ jobs:
         with:
           name: dist
           path: dist
+      - name: Check the live release tag before touching the channel
+        # A re-run of a failed job reuses detect-release's old outputs, so check the live tag again:
+        # if a newer release moved it to a commit this one does not descend from, stop before the
+        # baseline upload could roll the channel back. Same-commit retries still pass.
+        run: |
+          RELEASE_TAG="capgo-native-${CAPGO_CHANNEL}"
+          git fetch --force --quiet origin "+refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
+          LIVE_SHA="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
+          if ! git merge-base --is-ancestor "$LIVE_SHA" "$GITHUB_SHA"; then
+            echo "::error::${RELEASE_TAG} is now at ${LIVE_SHA}, which ${GITHUB_SHA} does not descend from: a newer native release already shipped. Not uploading this baseline." >&2
+            exit 1
+          fi
+          echo "${RELEASE_TAG} at ${LIVE_SHA::7} is behind ${GITHUB_SHA::7}: OK"
       - name: Use the metadata update strategy on the channel
         env:
           CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
