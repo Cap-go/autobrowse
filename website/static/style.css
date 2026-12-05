@@ -6,7 +6,38 @@
   --panel: #f4f6f5;
   --brand: #0e8f6e;
   --brand-dark: #0b7359;
+  /* Brand green as text: #0e8f6e is 4.1:1 on white, under AA for body text. */
+  --link: var(--brand-dark);
+  /* Filled buttons: white on --brand-dark is 5.8:1. */
+  --fill: var(--brand-dark);
+  --fill-hover: #095e49;
+
+  /* Type scale (about 1.25), in rem so it follows the user's font size. */
+  --fs-sm: 0.875rem;
+  --fs-base: 1.0625rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: clamp(1.75rem, 4vw, 2.25rem);
+  --fs-display: clamp(2.25rem, 7vw, 4rem);
+
+  /* 8-point spacing (4 for tight spots). */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  --radius-sm: 12px;
+  --radius-lg: 16px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur-press: 120ms;
+  --dur-fast: 150ms;
+
   color-scheme: light dark;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -16,6 +47,8 @@
     --muted: #9aa3a0;
     --line: #262b29;
     --panel: #171b1a;
+    /* #0e8f6e is 4.6:1 on the dark background. */
+    --link: var(--brand);
   }
 }
 
@@ -27,65 +60,96 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  font: var(--fs-base) / 1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
 a {
-  color: var(--brand);
+  color: var(--link);
+  text-underline-offset: 0.18em;
+  transition: color var(--dur-fast) ease;
+}
+
+a,
+button {
+  touch-action: manipulation;
+}
+
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 
 main {
   max-width: 1080px;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 var(--s-5);
 }
 
 .nav {
   max-width: 1080px;
   margin: 0 auto;
-  padding: 16px 20px;
+  padding: var(--s-3) var(--s-5);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--s-4);
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-2);
+  min-height: 44px;
   font-weight: 700;
   color: var(--text);
   text-decoration: none;
 }
 
 .brand img {
+  flex-shrink: 0;
   border-radius: 8px;
 }
 
 .nav nav {
   display: flex;
-  gap: 18px;
-  font-size: 15px;
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
 }
 
+/* 44px tap targets without changing the visual size of the links. */
 .nav nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--s-2);
   color: var(--muted);
   text-decoration: none;
 }
 
-.nav nav a:hover {
+.nav nav a:active {
   color: var(--text);
 }
 
 .hero {
   text-align: center;
-  padding: 56px 0 40px;
+  padding: var(--s-7) 0;
 }
 
 .hero.small {
-  padding: 72px 0;
+  padding: var(--s-8) 0;
 }
 
 .hero-icon {
@@ -93,95 +157,125 @@ main {
 }
 
 .eyebrow {
-  margin: 20px 0 6px;
-  color: var(--brand);
-  font-size: 13px;
+  margin: var(--s-5) 0 var(--s-2);
+  color: var(--link);
+  font-size: var(--fs-sm);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 h1 {
-  font-size: clamp(36px, 7vw, 64px);
+  font-size: var(--fs-display);
   line-height: 1.05;
   letter-spacing: -0.03em;
-  margin: 8px 0 18px;
+  margin: var(--s-2) 0 var(--s-4);
 }
 
 .hero.small h1,
 .doc h1 {
-  font-size: clamp(30px, 5vw, 44px);
+  font-size: var(--fs-xl);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
 .lede {
-  max-width: 620px;
-  margin: 0 auto 28px;
+  max-width: 36em;
+  margin: 0 auto var(--s-6);
   color: var(--muted);
-  font-size: 19px;
+  font-size: var(--fs-lg);
 }
 
 .fine {
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-sm);
 }
 
 .stores {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 12px;
-  margin: 8px 0;
+  gap: var(--s-3);
+  margin: var(--s-2) 0;
 }
 
 .store {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-width: 180px;
-  padding: 10px 18px;
-  border-radius: 12px;
+  gap: var(--s-3);
+  min-width: 192px;
+  min-height: 56px;
+  padding: var(--s-2) var(--s-5) var(--s-2) var(--s-4);
+  border-radius: var(--radius-sm);
   background: var(--text);
   color: var(--bg);
   text-decoration: none;
   font-weight: 600;
-  font-size: 18px;
+  font-size: var(--fs-lg);
   line-height: 1.1;
   text-align: left;
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-fast) ease;
 }
 
 .store small {
   display: block;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
 }
 
 .store svg {
-  width: 26px;
-  height: 26px;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
 }
 
 .button {
-  display: inline-block;
-  padding: 12px 22px;
-  border-radius: 12px;
-  background: var(--brand);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--s-3) var(--s-5);
+  border-radius: var(--radius-sm);
+  background: var(--fill);
   color: #fff;
   font-weight: 600;
   text-decoration: none;
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color var(--dur-fast) ease;
 }
 
-.button:hover {
-  background: var(--brand-dark);
+.store:active,
+.button:active {
+  transform: scale(0.97);
+}
+
+/* Hover only where a real pointer can hover, so taps never leave it stuck. */
+@media (hover: hover) and (pointer: fine) {
+  .nav nav a:hover,
+  .foot a:hover {
+    color: var(--text);
+  }
+
+  .store:hover {
+    opacity: 0.88;
+  }
+
+  .button:hover {
+    background: var(--fill-hover);
+  }
 }
 
 .shots {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  margin: 24px 0 64px;
+  gap: var(--s-4);
+  margin: var(--s-5) 0 var(--s-8);
 }
 
 .shots img {
+  display: block;
   width: 100%;
   height: auto;
   border-radius: 20px;
@@ -192,11 +286,17 @@ h1 {
   .shots {
     grid-template-columns: repeat(4, 70%);
     overflow-x: auto;
+    overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
+    padding-bottom: var(--s-2);
   }
 
-  .shots img {
+  .shots picture {
     scroll-snap-align: center;
+  }
+
+  .lede {
+    font-size: var(--fs-base);
   }
 
   .nav nav a:first-child {
@@ -207,123 +307,160 @@ h1 {
 .features {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px;
-  margin-bottom: 48px;
+  gap: var(--s-4);
+  margin-bottom: var(--s-8);
 }
 
 .feature {
-  padding: 22px;
-  border-radius: 16px;
+  padding: var(--s-5);
+  border-radius: var(--radius-lg);
   background: var(--panel);
-  border: 1px solid var(--line);
 }
 
 .feature h3 {
-  margin: 0 0 6px;
-  font-size: 18px;
+  margin: 0 0 var(--s-2);
+  font-size: var(--fs-base);
 }
 
 .feature p {
   margin: 0;
   color: var(--muted);
-  font-size: 16px;
 }
 
 .band {
   max-width: 720px;
-  margin: 0 auto 56px;
+  margin: 0 auto var(--s-8);
   text-align: center;
 }
 
 .band h2 {
-  font-size: 30px;
+  font-size: var(--fs-xl);
   letter-spacing: -0.02em;
-  margin-bottom: 8px;
+  line-height: 1.2;
+  margin: 0 0 var(--s-3);
 }
 
 .band p {
+  max-width: 60ch;
+  margin-left: auto;
+  margin-right: auto;
   color: var(--muted);
 }
 
 pre {
   text-align: left;
   overflow-x: auto;
-  padding: 16px;
-  border-radius: 12px;
+  padding: var(--s-4);
+  border-radius: var(--radius-sm);
   background: var(--panel);
   border: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--fs-sm);
 }
 
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+
+pre code {
+  overflow-wrap: normal;
 }
 
 .doc {
   max-width: 760px;
-  margin: 32px auto 64px;
+  margin: var(--s-6) auto var(--s-8);
+}
+
+.doc p,
+.doc li {
+  max-width: 65ch;
 }
 
 .doc h2 {
-  margin-top: 36px;
-  font-size: 24px;
+  margin: var(--s-6) 0 var(--s-2);
+  font-size: var(--fs-lg);
+  letter-spacing: -0.01em;
 }
 
 .doc h3 {
-  margin: 22px 0 4px;
-  font-size: 18px;
+  margin: var(--s-5) 0 var(--s-1);
+  font-size: var(--fs-base);
 }
 
 .doc li {
-  margin-bottom: 6px;
+  margin-bottom: var(--s-2);
 }
 
 .muted {
   color: var(--muted);
 }
 
+.table-wrap {
+  overflow-x: auto;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 15px;
-  display: block;
-  overflow-x: auto;
+  font-size: var(--fs-sm);
 }
 
 th,
 td {
   text-align: left;
-  padding: 10px 12px;
+  padding: var(--s-2) var(--s-3);
   border-bottom: 1px solid var(--line);
   vertical-align: top;
 }
 
 .task {
   max-width: 520px;
-  margin: 0 auto 20px;
-  padding: 16px 20px;
-  border-radius: 16px;
+  margin: 0 auto var(--s-5);
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--radius-lg);
   background: var(--panel);
   border: 1px solid var(--line);
   text-align: left;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .task p {
-  margin: 4px 0;
+  margin: var(--s-1) 0;
 }
 
 .foot {
   max-width: 1080px;
   margin: 0 auto;
-  padding: 28px 20px 40px;
+  padding: var(--s-6) var(--s-5) var(--s-7);
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-sm);
   text-align: center;
 }
 
 .foot a {
   color: var(--muted);
+}
+
+.foot-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--s-1);
+  margin-bottom: var(--s-2);
+}
+
+.foot-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--s-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .store:active,
+  .button:active {
+    transform: none;
+  }
 }
