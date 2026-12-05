@@ -237,6 +237,15 @@ jobs:
             exit 1
           fi
 
+
+          # 5. A native release must descend from the last native release, or the tag could not move
+          #    forward after the builds. Checked here, before any build or channel change, so a rejected
+          #    release never touches the channel. (The tag move re-checks it against the live tag.)
+          if [[ "$RELEASE_TYPE" == "native" ]] && ! git merge-base --is-ancestor "$TAG_SHA" "$GITHUB_SHA"; then
+            echo "::error::Native release from ${GITHUB_SHA::7}, which does not descend from $RELEASE_TAG (${TAG_SHA::7}). Release native builds from a commit that contains the last native release (e.g. main)." >&2
+            exit 1
+          fi
+
           {
             echo "release_type=$RELEASE_TYPE"
             echo "app_version=$APP_VERSION"
