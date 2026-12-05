@@ -81,7 +81,7 @@ const home: Page = {
   path: '/',
   title: 'Auto Browse: the AI agent that browses for you',
   description:
-    'Auto Browse is a free, open-source iPhone and Android browser with an AI agent. Ask in plain words, watch it open pages, click, type and get things done, using your own ChatGPT account.',
+    'Auto Browse is a free forever, open-source iPhone and Android browser with an AI agent. Ask in plain words, watch it open pages, click, type and get things done. The agent only needs your own ChatGPT subscription.',
   body: `
 <section class="hero">
   <img class="hero-icon" src="/icon.png" alt="Auto Browse app icon" width="96" height="96">
@@ -89,7 +89,7 @@ const home: Page = {
   <h1>Ask it.<br>It browses for you.</h1>
   <p class="lede">A real mobile browser with an AI agent inside. Say what you need, then watch it open pages, click, scroll and type, step by step. Take over whenever you want.</p>
   ${storeButtons}
-  <p class="fine">Free and open source. Uses your own ChatGPT account. No ads, no tracking.</p>
+  <p class="fine">Free forever and open source. The AI agent only needs your own ChatGPT subscription. No ads, no tracking.</p>
   <p><a href="${GITHUB}">View the source on GitHub</a></p>
 </section>
 
@@ -107,6 +107,11 @@ const home: Page = {
   ${feature('It asks, you decide', 'The agent asks with simple answer cards and stops before buying, posting or changing an account. Links that try to open other apps need your OK.')}
   ${feature('Export the results', 'Ask for a table and get a CSV, JSON or Markdown file you can save or share.')}
   ${feature('Voice', 'Tap the mic and speak. Dictation stays on your phone when your language supports it.')}
+</section>
+
+<section class="band">
+  <h2>Free forever</h2>
+  <p>Auto Browse has no price and no Auto Browse subscription, now or later. The agent runs on your own ChatGPT subscription, so the only plan you need is the one you already have with OpenAI.</p>
 </section>
 
 <section class="band">
@@ -221,7 +226,7 @@ const support: Page = {
 <p>Email <a href="mailto:${EMAIL}">${EMAIL}</a>. We reply within 2 business days.</p>
 <h2>FAQ</h2>
 <h3>Do I need a ChatGPT account?</h3><p>Only for the AI agent. The browser works without signing in.</p>
-<h3>Does it cost anything?</h3><p>No. The app is free and the agent uses your own ChatGPT plan limits.</p>
+<h3>Does it cost anything?</h3><p>No. Auto Browse is free forever. The browser needs nothing else; the AI agent only needs your own ChatGPT subscription and uses its plan limits.</p>
 <h3>I hit a usage limit.</h3><p>Your ChatGPT plan has usage limits. Wait for them to reset or change your plan with OpenAI.</p>
 <h3>What is sent to OpenAI?</h3><p>Only after you allow it: your messages, the pages the agent reads and your answers to its questions. Passwords from secure cards never are. Turn it off in Settings &gt; AI data sharing. Details in the <a href="/privacy/">privacy policy</a>.</p>
 <h3>How do I delete my data?</h3><p>Settings &gt; Sign out removes your tokens, website logins and saved passwords. "Close all tabs and clear browsing data" removes cookies, cache and website storage. Deleting the app removes everything.</p>

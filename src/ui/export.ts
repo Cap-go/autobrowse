@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { h, icon } from './dom';
+import { haptics } from './haptics';
 import { toast } from './helpers';
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -48,8 +49,10 @@ export async function shareFile(filename: string, content: string): Promise<void
 export async function copyText(text: string, label = 'Copied'): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
+    haptics.success();
     toast(label);
   } catch {
+    haptics.error();
     toast('Could not copy');
   }
 }
