@@ -2,8 +2,12 @@ name: Capgo Release
 
 # Every push to main that touches the app ships to Capgo:
 # - web-only change -> Capgo Live Update (delta OTA bundle) on the channel; users get it on next background/launch
-# - native change   -> Capgo Build for iOS + Android (new plugin, permissions, native config...)
-# Capgo decides which one with `bundle releaseType`; you can force either from the Actions tab.
+# - native change   -> Capgo Build for iOS + Android (new plugin, permissions, native config...), then the
+#                      matching web bundle is uploaded as the channel's new native baseline
+# Routing (see the detect-release job): a manual ota/native choice from the Actions tab wins; otherwise a
+# push that changed native source/config in git goes native; otherwise Capgo decides with `bundle releaseType`
+# (which only compares native package metadata). Follows
+# https://capgo.app/docs/builder/ci-ota-or-native/ and https://capgo.app/docs/live-updates/native-ota-channel-workflow/
 #
 # Signing credentials (iOS certificate/profile/App Store Connect key, Android keystore/Play config)
 # are stored on Capgo for app.capgo.browser, so native builds use --use-stored-credentials and
@@ -105,24 +109,77 @@ jobs:
     name: Detect Capgo release type
     runs-on: ubuntu-latest
     needs: verify
-    if: (github.event.inputs.release_target || 'auto') == 'auto'
     outputs:
+      # OTA or native
       release_type: ${{ steps.release-type.outputs.release_type }}
+      # Channel version-targeting strategy (disable_auto_update): none, major, minor, patch or
+      # version_number (= "metadata", min_update_version gating).
+      channel_strategy: ${{ steps.channel.outputs.strategy }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history so `github.event.before` (the previous tip of main) can be diffed.
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
-      - name: Ask Capgo for release type
-        id: release-type
+      - name: Read channel version-targeting strategy
+        id: channel
         env:
           CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
         run: |
           : "${CAPGO_TOKEN:?Missing CAPGO_TOKEN secret}"
-          OUTPUT="$(bunx @capgo/cli@latest bundle releaseType "$APP_ID" --channel "$CAPGO_CHANNEL" -a "$CAPGO_TOKEN" 2>/dev/null | tr -d '\r')"
-          echo "$OUTPUT"
-          RELEASE_TYPE="$(printf '%s\n' "$OUTPUT" | sed -n 's/^Recommendation: *//p' | tail -n 1)"
+          # Same endpoint the CLI uses for its upload compatibility check.
+          STRATEGY="$(curl -fsS -H "capgkey: $CAPGO_TOKEN" -H "Authorization: $CAPGO_TOKEN" \
+            "https://api.capgo.app/channel/current-bundle?app_id=${APP_ID}&channel=${CAPGO_CHANNEL}" \
+            | jq -r '.disable_auto_update // "none"')"
+          echo "strategy=$STRATEGY" >> "$GITHUB_OUTPUT"
+          echo "Channel $CAPGO_CHANNEL disable_auto_update: $STRATEGY"
+      - name: Decide live update or native build
+        id: release-type
+        env:
+          CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
+          RELEASE_TARGET: ${{ github.event.inputs.release_target || 'auto' }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          : "${CAPGO_TOKEN:?Missing CAPGO_TOKEN secret}"
+          # 1. A manual choice from the Actions tab always wins.
+          case "$RELEASE_TARGET" in
+            ota) RELEASE_TYPE=OTA ;;
+            native) RELEASE_TYPE=native ;;
+            *) RELEASE_TYPE= ;;
+          esac
+
+          # 2. Native source/config changed in git -> native. `bundle releaseType` only compares
+          #    native package metadata, so it cannot see edits to the native projects, the Capacitor
+          #    config, or the native code of the local plugins under plugins/ (e.g. oauth-loopback).
+          #    Only pushes have a previous tip to diff against; a manual "auto" run goes to step 3.
+          NATIVE_PATHS='^(ios/|android/|capacitor\.config\.|plugins/[^/]+/(ios/|android/|[^/]+\.podspec$|Package\.swift$|package\.json$))'
+          if [[ -z "$RELEASE_TYPE" && "$GITHUB_EVENT_NAME" == "push" ]]; then
+            if [[ -z "$BEFORE_SHA" || "$BEFORE_SHA" =~ ^0+$ ]] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+              # No usable previous tip (new branch, or force-push that rewrote history): we cannot
+              # list what changed, so take the safe path. A native build is never wrong, only slower;
+              # diffing HEAD~1 could miss native changes in the other pushed commits.
+              RELEASE_TYPE=native
+              echo "Previous commit '${BEFORE_SHA}' is not available, cannot diff: forcing native"
+            else
+              CHANGED_NATIVE="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" | grep -E "$NATIVE_PATHS" || true)"
+              if [[ -n "$CHANGED_NATIVE" ]]; then
+                RELEASE_TYPE=native
+                echo "Native source/config changed since ${BEFORE_SHA::7}: forcing native"
+                while IFS= read -r FILE; do echo "  $FILE"; done <<< "$CHANGED_NATIVE"
+              fi
+            fi
+          fi
+
+          # 3. Otherwise Capgo compares the native packages with the bundle live on the channel.
+          if [[ -z "$RELEASE_TYPE" ]]; then
+            OUTPUT="$(bunx @capgo/cli@latest bundle releaseType "$APP_ID" --channel "$CAPGO_CHANNEL" -a "$CAPGO_TOKEN" 2>/dev/null | tr -d '\r')"
+            echo "$OUTPUT"
+            RELEASE_TYPE="$(printf '%s\n' "$OUTPUT" | sed -n 's/^Recommendation: *//p' | tail -n 1)"
+          fi
+
           if [[ "$RELEASE_TYPE" != "OTA" && "$RELEASE_TYPE" != "native" ]]; then
             echo "Unexpected release type: $RELEASE_TYPE" >&2
             exit 1
@@ -134,10 +191,7 @@ jobs:
     name: Live update (Capgo OTA)
     runs-on: ubuntu-latest
     needs: [verify, detect-release]
-    if: >
-      !cancelled() && needs.verify.result == 'success' &&
-      ((github.event.inputs.release_target || 'auto') == 'ota' ||
-        ((github.event.inputs.release_target || 'auto') == 'auto' && needs.detect-release.outputs.release_type == 'OTA'))
+    if: needs.detect-release.outputs.release_type == 'OTA'
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -151,27 +205,34 @@ jobs:
       - name: Upload bundle
         env:
           CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
+          CHANNEL_STRATEGY: ${{ needs.detect-release.outputs.channel_strategy }}
         run: |
           : "${CAPGO_TOKEN:?Missing CAPGO_TOKEN secret}"
           BUNDLE_VERSION="$(node -p "require('./package.json').version")-build.${GITHUB_RUN_NUMBER}"
-          bunx @capgo/cli@latest bundle upload "$APP_ID" \
-            --path dist \
-            --channel "$CAPGO_CHANNEL" \
-            --bundle "$BUNDLE_VERSION" \
-            --comment "GitHub ${GITHUB_SHA::7}" \
-            --delta \
-            --fail-on-incompatible \
-            --version-exists-ok \
+          ARGS=(
+            bundle upload "$APP_ID"
+            --path dist
+            --channel "$CAPGO_CHANNEL"
+            --bundle "$BUNDLE_VERSION"
+            --comment "GitHub ${GITHUB_SHA::7}"
+            --delta
+            --fail-on-incompatible
+            --version-exists-ok
             -a "$CAPGO_TOKEN"
+          )
+          # On a metadata channel every upload needs a min update version; a compatible bundle
+          # keeps the floor set by the last native baseline. Other strategies ignore it.
+          if [[ "$CHANNEL_STRATEGY" == "version_number" ]]; then
+            ARGS+=(--auto-min-update-version)
+          fi
+          bunx @capgo/cli@latest "${ARGS[@]}"
 
   build-android:
     name: Capgo Build - Android
     runs-on: ubuntu-latest
     needs: [verify, detect-release]
     if: >
-      !cancelled() && needs.verify.result == 'success' &&
-      ((github.event.inputs.release_target || 'auto') == 'native' ||
-        ((github.event.inputs.release_target || 'auto') == 'auto' && needs.detect-release.outputs.release_type == 'native')) &&
+      needs.detect-release.outputs.release_type == 'native' &&
       (github.event.inputs.native_platform || 'both') != 'ios'
     steps:
       - uses: actions/checkout@v7
@@ -210,9 +271,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [verify, detect-release]
     if: >
-      !cancelled() && needs.verify.result == 'success' &&
-      ((github.event.inputs.release_target || 'auto') == 'native' ||
-        ((github.event.inputs.release_target || 'auto') == 'auto' && needs.detect-release.outputs.release_type == 'native')) &&
+      needs.detect-release.outputs.release_type == 'native' &&
       (github.event.inputs.native_platform || 'both') != 'android'
     steps:
       - uses: actions/checkout@v7
@@ -245,5 +304,81 @@ jobs:
           )
           if [[ "$SUBMIT_TO_STORE_REVIEW" == "true" ]]; then
             ARGS+=(--submit-to-store-review)
+          fi
+          bunx @capgo/cli@latest "${ARGS[@]}"
+
+  # After a native release, upload the same web build (the `dist` both binaries were synced with)
+  # to the channel. This records the new native packages on the channel, so later `releaseType`
+  # checks and --fail-on-incompatible compare against the new binary instead of picking native on
+  # every web-only push. https://capgo.app/docs/live-updates/native-ota-channel-workflow/
+  #
+  # Runs only when both platforms were built and succeeded: the channel serves iOS and Android, so
+  # advancing it after a single-platform build would hand the other platform's old binary a bundle
+  # it may not support. A single-platform manual build leaves the channel as is.
+  #
+  # Version targeting (keeping the bundle away from older binaries), coherent with this app:
+  # - Capgo compares min_update_version with the device's *native* version (version_build), and
+  #   disableAutoUpdateUnderNative (on for production) blocks bundles below the native version.
+  #   Bundles are named <package.json version>-build.<run> (1.0.20-build.N) while the native apps
+  #   are 1.0.x and not synced from package.json, so bundles stay above native (not blocked) and
+  #   `--auto-min-update-version` must NOT be used here: on an incompatible upload it sets the
+  #   floor to the bundle version (1.0.20-build.N), which is above every native binary and would
+  #   block the new one too. The floor is instead the native version this commit builds
+  #   (MARKETING_VERSION / versionName, the lower of the two), passed with --min-update-version.
+  #   Bump that native version above the released one in the commit that needs a new binary, so
+  #   old binaries fall below the floor (Capgo Build's automatic marketing bump only goes higher,
+  #   so the new binary always stays eligible).
+  # - The floor is only enforced when the channel uses the metadata strategy (version_number).
+  #   On any other strategy (production is on `major` today) nothing can hold the bundle back
+  #   from old binaries, so the baseline keeps --fail-on-incompatible: a bundle with the same
+  #   native packages (native source/config change only) still advances the channel, an
+  #   incompatible one fails here instead of reaching old binaries. Enable metadata once with
+  #   `npx @capgo/cli@latest channel set production app.capgo.browser --disable-auto-update metadata`.
+  upload-native-baseline:
+    name: Native baseline bundle (Capgo)
+    runs-on: ubuntu-latest
+    needs: [verify, detect-release, build-android, build-ios]
+    if: >
+      needs.detect-release.outputs.release_type == 'native' &&
+      needs.build-android.result == 'success' && needs.build-ios.result == 'success'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Upload baseline bundle
+        env:
+          CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
+          CHANNEL_STRATEGY: ${{ needs.detect-release.outputs.channel_strategy }}
+        run: |
+          : "${CAPGO_TOKEN:?Missing CAPGO_TOKEN secret}"
+          BUNDLE_VERSION="$(node -p "require('./package.json').version")-build.${GITHUB_RUN_NUMBER}"
+          IOS_VERSION="$(sed -n 's/.*MARKETING_VERSION = \([0-9.]*\);.*/\1/p' ios/App/App.xcodeproj/project.pbxproj | sort -V | head -n 1)"
+          ANDROID_VERSION="$(sed -n 's/.*versionName "\([0-9.]*\)".*/\1/p' android/app/build.gradle | head -n 1)"
+          NATIVE_VERSION="$(printf '%s\n%s\n' "$IOS_VERSION" "$ANDROID_VERSION" | sort -V | head -n 1)"
+          if [[ ! "$NATIVE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Cannot read native version (iOS '$IOS_VERSION', Android '$ANDROID_VERSION')" >&2
+            exit 1
+          fi
+          echo "Native version floor: $NATIVE_VERSION (iOS $IOS_VERSION, Android $ANDROID_VERSION)"
+          ARGS=(
+            bundle upload "$APP_ID"
+            --path dist
+            --channel "$CAPGO_CHANNEL"
+            --bundle "$BUNDLE_VERSION"
+            --comment "native ${NATIVE_VERSION} baseline, GitHub ${GITHUB_SHA::7}"
+            --delta
+            --version-exists-ok
+            --min-update-version "$NATIVE_VERSION"
+            -a "$CAPGO_TOKEN"
+          )
+          if [[ "$CHANNEL_STRATEGY" != "version_number" ]]; then
+            echo "::warning::Channel $CAPGO_CHANNEL uses '$CHANNEL_STRATEGY', not metadata: min_update_version is not enforced, so an incompatible baseline is refused instead of reaching older binaries."
+            ARGS+=(--fail-on-incompatible)
           fi
           bunx @capgo/cli@latest "${ARGS[@]}"
