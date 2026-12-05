@@ -168,7 +168,7 @@ jobs:
               echo "::error::Release tag '$RELEASE_TAG' not found."
               echo "It must point at the commit the binaries currently in the stores were built from."
               echo "Create it once, then re-run this workflow:"
-              echo "  git tag $RELEASE_TAG <sha-of-the-shipped-native-release>"
+              echo "  git tag -a $RELEASE_TAG -m 'native-version=<version of the shipped binaries>' <sha-of-the-shipped-native-release>"
               echo "  git push origin refs/tags/$RELEASE_TAG"
               echo "If that commit is unknown, tag an older commit: the next run will then go native."
             } >&2
@@ -176,7 +176,14 @@ jobs:
           fi
           TAG_SHA="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
           APP_VERSION="$(jq -r '.version // empty' package.json)"
-          RELEASED_VERSION="$(git show "${TAG_SHA}:package.json" | jq -r '.version // empty')"
+          # The native version of the binaries released at the tag. A tag made by this workflow is
+          # annotated "native-version=<version>"; for the one-time bootstrap tag, annotate it with the
+          # version of the shipped binaries (they can differ from package.json before the first CI
+          # native release). A tag without that note falls back to package.json at the tag.
+          RELEASED_VERSION="$(git for-each-ref --format='%(contents)' "refs/tags/${RELEASE_TAG}" | sed -n 's/^native-version=//p' | head -n 1)"
+          if [[ -z "$RELEASED_VERSION" ]]; then
+            RELEASED_VERSION="$(git show "${TAG_SHA}:package.json" | jq -r '.version // empty')"
+          fi
           for V in "$APP_VERSION" "$RELEASED_VERSION"; do
             if [[ ! "$V" =~ $SEMVER ]]; then
               echo "::error::package.json version '$V' must be MAJOR.MINOR.PATCH (it is the native app version)" >&2
@@ -204,6 +211,16 @@ jobs:
               echo "Native source/config changed since $RELEASE_TAG (${TAG_SHA::7}): native release"
               while IFS= read -r FILE; do echo "  $FILE"; done <<< "$CHANGED_NATIVE"
             fi
+          fi
+
+          # Capacitor runtime bumps (@capacitor/core|ios|android) only show up in package.json and
+          # bun.lock, and `bundle releaseType` only compares native plugins, so compare the resolved
+          # runtime versions with the last native release too.
+          capacitor_runtime() { git show "$1:bun.lock" 2>/dev/null | grep -oE '"@capacitor/(core|ios|android)@[^"]+"' | sort -u; }
+          if [[ -z "$RELEASE_TYPE" ]] && [[ "$(capacitor_runtime "$TAG_SHA")" != "$(capacitor_runtime "$GITHUB_SHA")" ]]; then
+            RELEASE_TYPE=native
+            echo "Capacitor runtime changed since $RELEASE_TAG (${TAG_SHA::7}): native release"
+            diff <(capacitor_runtime "$TAG_SHA") <(capacitor_runtime "$GITHUB_SHA") || true
           fi
 
           # 3. Otherwise Capgo compares the native packages with the bundle live on the channel.
@@ -282,8 +299,8 @@ jobs:
           RELEASED_VERSION: ${{ needs.detect-release.outputs.released_version }}
         run: |
           : "${CAPGO_TOKEN:?Missing CAPGO_TOKEN secret}"
-          # The floor is the native version of the newest released binaries (package.json version at the
-          # release tag, synced into both binaries by the last native release). It is what
+          # The floor is the native version of the newest released binaries (the tag's native-version note,
+          # else package.json at the tag, synced into both binaries by the last native release). It is what
           # --auto-min-update-version carries forward from the native baseline, but does not depend on the
           # channel's current bundle having a floor. --fail-on-incompatible still refuses any bundle whose
           # native packages differ from that release.
@@ -447,6 +464,8 @@ jobs:
             --version-exists-ok \
             -a "$CAPGO_TOKEN"
       - name: Move the release tag to this commit
+        env:
+          APP_VERSION: ${{ needs.detect-release.outputs.app_version }}
         run: |
           RELEASE_TAG="capgo-native-${CAPGO_CHANNEL}"
           # The tag only ever moves forward along history: refuse if it already points at a commit
@@ -458,6 +477,10 @@ jobs:
             echo "::error::${RELEASE_TAG} is at ${OLD_SHA}, which ${GITHUB_SHA} does not descend from. Not moving it backward." >&2
             exit 1
           fi
-          git tag -f "$RELEASE_TAG" "$GITHUB_SHA"
-          git push --force-with-lease="refs/tags/${RELEASE_TAG}:${OLD_SHA}" origin "refs/tags/${RELEASE_TAG}"
+          # Lease on the tag ref as the remote advertises it (the tag object for an annotated tag).
+          OLD_REF="$(git rev-parse "refs/tags/${RELEASE_TAG}")"
+          # Annotated, recording the native version these binaries ship, for the next run's floor.
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            tag -f -a "$RELEASE_TAG" -m "native-version=${APP_VERSION}" "$GITHUB_SHA"
+          git push --force-with-lease="refs/tags/${RELEASE_TAG}:${OLD_REF}" origin "refs/tags/${RELEASE_TAG}"
           echo "${RELEASE_TAG}: ${OLD_SHA} -> ${GITHUB_SHA}"
