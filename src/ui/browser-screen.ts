@@ -527,6 +527,7 @@ export class BrowserScreen {
     }
     this.active = tab;
     this.chatHost.replaceChildren(tab.log);
+    settleEntrances(tab.log);
     if (!tab.log.childElementCount) tab.log.append(this.renderWelcome());
     this.renderStartPage();
     this.applyMode();
@@ -1540,4 +1541,16 @@ function safeBottom(): number {
   const value = probe.getBoundingClientRect().height;
   probe.remove();
   return value;
+}
+
+/**
+ * Re-attaching a tab's chat log restarts every CSS entrance animation in it,
+ * so switching tabs would replay all old messages. Jump finite animations to
+ * their end; new messages added later still animate in.
+ */
+function settleEntrances(root: HTMLElement): void {
+  if (typeof root.getAnimations !== 'function') return;
+  for (const animation of root.getAnimations({ subtree: true })) {
+    if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+  }
 }
