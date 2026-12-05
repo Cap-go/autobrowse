@@ -2744,70 +2744,6 @@ button.primary.danger {
   color: var(--danger-ink);
 }
 
-/* Reduced motion: keep short opacity fades that explain what changed, drop
-   movement and scaling. Loaders keep spinning: they are the only signal of
-   work in progress. */
-@media (prefers-reduced-motion: reduce) {
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-  }
-
-  @keyframes sheet-in {
-    from {
-      opacity: 0;
-    }
-  }
-
-  @keyframes tabs-in {
-    from {
-      opacity: 0;
-    }
-  }
-
-  @keyframes toast-in {
-    from {
-      opacity: 0;
-    }
-  }
-
-  @keyframes breathe {
-    0%,
-    100% {
-      opacity: 0.5;
-    }
-    50% {
-      opacity: 1;
-    }
-  }
-
-  .slides,
-  .steps-chevron,
-  .dot,
-  .mic.listening,
-  #app {
-    transition: none !important;
-  }
-
-  .backdrop.closing .sheet {
-    transform: none;
-  }
-
-  .toast.out {
-    transform: translateX(-50%);
-  }
-
-  /* Declared last so these keyframes and rules win over the ones above. */
-  .primary:active,
-  .secondary:active,
-  .chip:active,
-  .suggestion:active,
-  .row:active {
-    transform: none;
-  }
-}
-
 /* =========================================================
    Native feel: touch targets and press feedback
    ========================================================= */
@@ -2892,4 +2828,70 @@ svg {
 .send:not(:disabled):active,
 .ask-send:active {
   transform: scale(0.94);
+}
+
+/* Reduced motion: keep short opacity fades that explain what changed, drop
+   movement and scaling. Loaders keep spinning: they are the only signal of
+   work in progress. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes tabs-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.5;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+
+  .slides,
+  .steps-chevron,
+  .dot,
+  .mic.listening,
+  #app {
+    transition: none !important;
+  }
+
+  .backdrop.closing .sheet {
+    transform: none;
+  }
+
+  .toast.out {
+    transform: translateX(-50%);
+  }
+
+  /* Declared last so these keyframes and rules win over the ones above. */
+  .primary:active,
+  .secondary:active,
+  .chip:active,
+  .suggestion:active,
+  .row:active,
+  .send:not(:disabled):active,
+  .ask-send:active {
+    transform: none;
+  }
 }
