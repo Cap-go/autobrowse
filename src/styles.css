@@ -14,13 +14,23 @@
   --panel-2: #1d2230;
   --text: #f4f6fb;
   --muted: #98a1b3;
-  --faint: #5f6878;
+  --faint: #848c9d;
   --accent: #34d399;
   --accent-2: #0ea5e9;
   --accent-ink: #04130e;
   --danger: #f87171;
+  /* Accent as text or icon color: AA contrast on both themes' surfaces. */
+  --accent-text: var(--accent);
   --border: rgba(255, 255, 255, 0.08);
   --radius: 18px;
+  /* Motion tokens: reuse these instead of inventing new curves. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 120ms;
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-sheet: 300ms;
   --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top));
   --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom));
   --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left));
@@ -37,8 +47,10 @@
     --panel-2: #f1f3f8;
     --text: #0d1220;
     --muted: #5b6475;
-    --faint: #98a1b3;
+    --faint: #626a7c;
     --accent: #10b981;
+    --accent-text: #047857;
+    --danger: #c53030;
     --border: rgba(13, 18, 32, 0.08);
   }
 }
@@ -297,7 +309,7 @@ h3 {
   background:
     var(--panel);
   border: 1px solid var(--border);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .slide-icon {
@@ -379,7 +391,7 @@ h3 {
   place-items: center;
   background: var(--panel);
   border: 1px solid var(--border);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .connect-actions {
@@ -562,7 +574,7 @@ h3 {
 
 .tool-chip .ok {
   display: none;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .tool-chip.done .ok {
@@ -656,7 +668,7 @@ h3 {
 }
 
 .signin-banner .icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .composer {
@@ -1995,7 +2007,7 @@ body {
 .link-card-url .icon {
   width: 15px;
   height: 15px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .link-card-prompt {
@@ -2130,7 +2142,7 @@ body {
 }
 
 .answered.secure .icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Secure secret card (value never enters the chat) */
@@ -2146,7 +2158,7 @@ body {
 }
 
 .secret-head .icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .secret-site,
