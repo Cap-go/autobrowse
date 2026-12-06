@@ -1268,10 +1268,10 @@ jobs:
             # stored on Capgo cannot be excluded for one build, so Capgo may still upload the build to
             # App Store Connect/TestFlight.)
             unset APPLE_KEY_ID APPLE_ISSUER_ID APPLE_KEY_CONTENT
-            # Without an App Store Connect key the CLI cannot auto-increment the iOS build number ("iOS
-            # versions cannot be auto-incremented without App Store Connect credentials"): keep the
-            # project's build number for this test build.
-            ARGS+=(--skip-build-number-bump)
+            # Do not skip the build number bump: this app's App Store Connect key is stored on Capgo, so
+            # the CLI can read the last uploaded build number and the test build still reaches App Store
+            # Connect/TestFlight. Reusing the project's build number fails there when it is already taken
+            # ("The bundle version must be higher than the previously uploaded version").
           fi
           bunx @capgo/cli@latest "${ARGS[@]}"
 
