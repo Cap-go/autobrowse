@@ -556,10 +556,15 @@ jobs:
             if [[ "$ALLOW_ROLLBACK" == "true" ]]; then
               echo "::warning::allow_rollback=true: not checking that ${GITHUB_SHA::7} contains ${CURRENT_SRC}, the source of ${CAPGO_CHANNEL}'s ${CURRENT}."
             else
-              if ! git cat-file -e "${CURRENT_SRC}^{commit}" 2>/dev/null; then
-                if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
-                  git fetch --quiet --no-tags --unshallow origin || true
+              # A shallow checkout makes HEAD a history boundary, so merge-base --is-ancestor fails even when the
+              # recorded commit object is present (e.g. fetched with the release tag): always unshallow first.
+              if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+                if ! git fetch --quiet --no-tags --unshallow origin; then
+                  echo "::error::Could not fetch the full history to check that ${GITHUB_SHA::7} contains ${CURRENT_SRC}; not continuing." >&2
+                  exit 1
                 fi
+              fi
+              if ! git cat-file -e "${CURRENT_SRC}^{commit}" 2>/dev/null; then
                 git fetch --quiet --no-tags origin '+refs/heads/*:refs/remotes/origin/*' || true
               fi
               if ! CURRENT_SRC_SHA="$(git rev-parse -q --verify "${CURRENT_SRC}^{commit}")"; then
@@ -805,10 +810,15 @@ jobs:
             if [[ "$ALLOW_ROLLBACK" == "true" ]]; then
               echo "::warning::allow_rollback=true: not checking that ${GITHUB_SHA::7} contains ${CURRENT_SRC}, the source of ${CAPGO_CHANNEL}'s ${CURRENT}."
             else
-              if ! git cat-file -e "${CURRENT_SRC}^{commit}" 2>/dev/null; then
-                if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
-                  git fetch --quiet --no-tags --unshallow origin || true
+              # A shallow checkout makes HEAD a history boundary, so merge-base --is-ancestor fails even when the
+              # recorded commit object is present (e.g. fetched with the release tag): always unshallow first.
+              if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+                if ! git fetch --quiet --no-tags --unshallow origin; then
+                  echo "::error::Could not fetch the full history to check that ${GITHUB_SHA::7} contains ${CURRENT_SRC}; not continuing." >&2
+                  exit 1
                 fi
+              fi
+              if ! git cat-file -e "${CURRENT_SRC}^{commit}" 2>/dev/null; then
                 git fetch --quiet --no-tags origin '+refs/heads/*:refs/remotes/origin/*' || true
               fi
               if ! CURRENT_SRC_SHA="$(git rev-parse -q --verify "${CURRENT_SRC}^{commit}")"; then
@@ -986,10 +996,15 @@ jobs:
             if [[ "$ALLOW_ROLLBACK" == "true" ]]; then
               echo "::warning::allow_rollback=true: not checking that ${GITHUB_SHA::7} contains ${CURRENT_SRC}, the source of ${CAPGO_CHANNEL}'s ${CURRENT}."
             else
-              if ! git cat-file -e "${CURRENT_SRC}^{commit}" 2>/dev/null; then
-                if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
-                  git fetch --quiet --no-tags --unshallow origin || true
+              # A shallow checkout makes HEAD a history boundary, so merge-base --is-ancestor fails even when the
+              # recorded commit object is present (e.g. fetched with the release tag): always unshallow first.
+              if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+                if ! git fetch --quiet --no-tags --unshallow origin; then
+                  echo "::error::Could not fetch the full history to check that ${GITHUB_SHA::7} contains ${CURRENT_SRC}; not continuing." >&2
+                  exit 1
                 fi
+              fi
+              if ! git cat-file -e "${CURRENT_SRC}^{commit}" 2>/dev/null; then
                 git fetch --quiet --no-tags origin '+refs/heads/*:refs/remotes/origin/*' || true
               fi
               if ! CURRENT_SRC_SHA="$(git rev-parse -q --verify "${CURRENT_SRC}^{commit}")"; then
@@ -1199,10 +1214,15 @@ jobs:
             if [[ "$ALLOW_ROLLBACK" == "true" ]]; then
               echo "::warning::allow_rollback=true: not checking that ${GITHUB_SHA::7} contains ${CURRENT_SRC}, the source of ${CAPGO_CHANNEL}'s ${CURRENT}."
             else
-              if ! git cat-file -e "${CURRENT_SRC}^{commit}" 2>/dev/null; then
-                if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
-                  git fetch --quiet --no-tags --unshallow origin || true
+              # A shallow checkout makes HEAD a history boundary, so merge-base --is-ancestor fails even when the
+              # recorded commit object is present (e.g. fetched with the release tag): always unshallow first.
+              if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+                if ! git fetch --quiet --no-tags --unshallow origin; then
+                  echo "::error::Could not fetch the full history to check that ${GITHUB_SHA::7} contains ${CURRENT_SRC}; not continuing." >&2
+                  exit 1
                 fi
+              fi
+              if ! git cat-file -e "${CURRENT_SRC}^{commit}" 2>/dev/null; then
                 git fetch --quiet --no-tags origin '+refs/heads/*:refs/remotes/origin/*' || true
               fi
               if ! CURRENT_SRC_SHA="$(git rev-parse -q --verify "${CURRENT_SRC}^{commit}")"; then
