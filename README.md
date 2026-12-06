@@ -137,7 +137,7 @@ makes the CLI ignore the stored credentials).
   `build_mode=release` fails at detection. A release-mode native build must also run on a commit already on
   `main` (the tag moves onto it).
 - `build_mode=debug` (manual dispatch) is a test build: Android uses `--no-playstore-upload` and iOS gets no
-  App Store Connect key from the workflow and keeps the project's build number (`--skip-build-number-bump`);
+  App Store Connect key from the workflow (its build number is still bumped from App Store Connect);
   neither is submitted for review, and a debug build never reserves a version, publishes a baseline or moves
   the release tag. It is a Capgo download link (7 days). Debug may use `native_platform=android` or `ios`.
   Note: the App Store Connect key stored on Capgo cannot be excluded for a single build, so Capgo may still
