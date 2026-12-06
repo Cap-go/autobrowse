@@ -96,9 +96,20 @@ Web-layer changes (everything in `src/`) ship instantly with [Capgo](https://cap
 live updates, no App Store review. Delta updates send only changed files.
 
 Releases are shipped by the **Capgo Release** workflow (`.github/workflows/capgo.yml`) on every push to
-`main` that touches the app (see "Capgo CI" below). `bun run release:live` (build + `@capgo/cli bundle upload
---channel production --delta`) is a manual escape hatch only: it bypasses the workflow's floor and
-compatibility checks.
+`main` that touches the app (see "Capgo CI" below); to force one, run it manually with `release_target=ota`.
+The old `release:live` script was removed: once the workflow switches the channel to the `metadata` update
+strategy, Capgo rejects uploads without a minimum update version. A manual upload (only while no Capgo
+Release run is queued or running) must supply the released native version, the `native-version` note on the
+`capgo-native-production` tag:
+
+```sh
+git fetch --force origin refs/tags/capgo-native-production:refs/tags/capgo-native-production
+FLOOR="$(git for-each-ref --format='%(contents)' refs/tags/capgo-native-production | sed -n 's/^native-version=//p')"
+bun run build && bunx @capgo/cli@latest bundle upload app.capgo.browser --channel production --delta \
+  --fail-on-incompatible --min-update-version "$FLOOR" --bundle "$(jq -r .version package.json)+manual.$(date +%s)"
+```
+
+Prefer the workflow: it also refuses stale runs and channels without native package metadata.
 
 Devices download in the background and switch on next launch. A bundle that does not
 call `CapacitorUpdater.notifyAppReady()` within 10 s rolls back automatically.
@@ -177,3 +188,5 @@ Correct either tag by hand only while no Capgo Release run is queued or running.
 **Channel prerequisite.** The channel must exist; every publishing job reads its current bundle and fails if it
 cannot. A channel with no bundle linked yet ("does not have a bundle linked") can only be seeded by a native
 release; a live update refuses to publish to it.
+
+**Native package metadata.** A live update is only published when the channel's linked bundle records its native packages (read from the Capgo API before the upload). A legacy bundle uploaded without that metadata would make `--fail-on-incompatible` skip its comparison, so the live update is refused until a native release (`release_target=native`, `build_mode=release`, `native_platform=both`) links a baseline that records them.

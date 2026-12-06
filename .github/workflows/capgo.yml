@@ -289,10 +289,17 @@ jobs:
           #    -z gives raw, unquoted paths (git quotes paths with special characters otherwise).
           NATIVE_PATHS='^(ios/|android/|capacitor\.config\.|plugins/[^/]+/(ios/|android/|[^/]+\.podspec$|Package\.swift$|package\.json$))'
           if [[ -z "$RELEASE_TYPE" ]]; then
+            # Read the diff from a file: a failing `git diff` inside a process substitution would look like an
+            # empty diff (its exit status is lost) and could route a native change to a live update.
+            DIFF_FILE="$RUNNER_TEMP/native-diff.z"
+            if ! git diff --no-renames --name-only -z "$TAG_SHA" "$GITHUB_SHA" > "$DIFF_FILE"; then
+              echo "::error::Could not diff $RELEASE_TAG (${TAG_SHA::7}) against ${GITHUB_SHA::7}; not routing this release." >&2
+              exit 1
+            fi
             CHANGED_NATIVE=()
             while IFS= read -r -d '' FILE; do
               if [[ "$FILE" =~ $NATIVE_PATHS ]]; then CHANGED_NATIVE+=("$FILE"); fi
-            done < <(git diff --no-renames --name-only -z "$TAG_SHA" "$GITHUB_SHA")
+            done < "$DIFF_FILE"
             if (( ${#CHANGED_NATIVE[@]} > 0 )); then
               RELEASE_TYPE=native
               echo "Native source/config changed since $RELEASE_TAG (${TAG_SHA::7}): native release"
@@ -305,20 +312,27 @@ jobs:
           # bun.lock: compare that with the last native release.
           # Each lock key is kept with its resolution ("@capacitor/core": ["@capacitor/core@8.5.3", and
           # nested "<parent>/@capacitor/core" copies), so swapping which version sits at a key also counts.
+          # A lock that cannot be read fails the run (HEAD) or counts as a runtime change (tag), never as
+          # "unchanged": every read is checked instead of being compared from a process substitution.
           capacitor_runtime() {
-            git show "$1:bun.lock" 2>/dev/null |
-              grep -oE '"([^"]*/)?@capacitor/(core|ios|android)":[[:space:]]*\["@capacitor/(core|ios|android)@[^"]+"' |
+            local LOCK
+            LOCK="$(git show "$1:bun.lock")" || return 1
+            { grep -oE '"([^"]*/)?@capacitor/(core|ios|android)":[[:space:]]*\["@capacitor/(core|ios|android)@[^"]+"' <<< "$LOCK" || true; } |
               sed -E 's/:[[:space:]]*\[/ = /' | sort -u
           }
           if [[ -z "$RELEASE_TYPE" ]]; then
-            if [[ -z "$(capacitor_runtime "$GITHUB_SHA")" ]]; then
+            if ! HEAD_RUNTIME="$(capacitor_runtime "$GITHUB_SHA")" || [[ -z "$HEAD_RUNTIME" ]]; then
               echo "::error::Could not read the @capacitor/core|ios|android versions from bun.lock" >&2
               exit 1
             fi
-            if [[ "$(capacitor_runtime "$TAG_SHA")" != "$(capacitor_runtime "$GITHUB_SHA")" ]]; then
+            if ! TAG_RUNTIME="$(capacitor_runtime "$TAG_SHA")"; then
+              echo "::warning::Could not read bun.lock at $RELEASE_TAG (${TAG_SHA::7}); treating the Capacitor runtime as changed."
+              TAG_RUNTIME="(bun.lock unreadable at ${TAG_SHA::7})"
+            fi
+            if [[ "$TAG_RUNTIME" != "$HEAD_RUNTIME" ]]; then
               RELEASE_TYPE=native
               echo "Capacitor runtime changed since $RELEASE_TAG (${TAG_SHA::7}): native release"
-              diff <(capacitor_runtime "$TAG_SHA") <(capacitor_runtime "$GITHUB_SHA") || true
+              diff <(printf '%s\n' "$TAG_RUNTIME") <(printf '%s\n' "$HEAD_RUNTIME") || true
             fi
           fi
 
@@ -381,8 +395,9 @@ jobs:
           #    A release-mode native build also moves the tag onto this commit, so the commit must already be
           #    on the default branch: a tag moved onto a feature branch that is later squash-merged or rebased
           #    is not an ancestor of the default branch, and every later native release would fail check 5.
-          #    (A bootstrap release is already limited to runs dispatched from the default branch.)
-          if [[ "$RELEASE_TYPE" == "native" && "$CAPGO_BUILD_MODE" == "release" && "$BOOTSTRAP" != "true" ]]; then
+          #    This also applies to a bootstrap release: its dispatch ref is the default branch, but the branch
+          #    could have been rewritten since, so check the live branch too.
+          if [[ "$RELEASE_TYPE" == "native" && "$CAPGO_BUILD_MODE" == "release" ]]; then
             if [[ -z "$DEFAULT_BRANCH" ]] || ! git fetch --quiet --no-tags origin "+refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"; then
               echo "::error::Could not read the default branch (${DEFAULT_BRANCH:-unknown}) to check this native release; not releasing." >&2
               exit 1
@@ -524,6 +539,33 @@ jobs:
             echo "::error::${CAPGO_CHANNEL} holds native baseline ${CURRENT}, but ${RELEASE_TAG} records ${RELEASED_VERSION}: a native release did not finish moving the tag. Re-run its failed job (or move the tag) before publishing live updates." >&2
             exit 1
           fi
+      - name: Require native plugin metadata on the channel's bundle
+        # --fail-on-incompatible compares this bundle's native plugins with the channel's linked bundle, but
+        # Capgo skips that comparison when the linked bundle has no native package metadata (a legacy upload
+        # with native_packages null): web code needing a plugin the installed binaries lack could then ship.
+        # Read the linked bundle from the Capgo API (the endpoint the CLI uses for channel checks) and refuse
+        # unless it records native packages. Fail closed if it cannot be read.
+        env:
+          CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
+        run: |
+          : "${CAPGO_TOKEN:?Missing CAPGO_TOKEN secret}"
+          META="$RUNNER_TEMP/channel-current-bundle.json"
+          if ! curl -fsS --retry 3 --max-time 60 -G "https://api.capgo.app/channel/current-bundle" \
+            --data-urlencode "app_id=${APP_ID}" --data-urlencode "channel=${CAPGO_CHANNEL}" \
+            -H "capgkey: ${CAPGO_TOKEN}" -o "$META"; then
+            echo "::error::Could not read the linked bundle of channel ${CAPGO_CHANNEL} from Capgo; not publishing. Re-run once Capgo is reachable." >&2
+            exit 1
+          fi
+          if ! NAME="$(jq -er '.bundle_name | select(type == "string" and length > 0)' "$META")"; then
+            echo "::error::Channel ${CAPGO_CHANNEL} has no linked bundle; not publishing. Seed it with a native release first (release_target=native, build_mode=release, native_platform=both)." >&2
+            exit 1
+          fi
+          COUNT=0
+          if ! COUNT="$(jq -er '.native_packages | if type == "array" then length else error("no native package metadata") end' "$META")" || (( COUNT == 0 )); then
+            echo "::error::Channel ${CAPGO_CHANNEL} bundle ${NAME} has no native package metadata (a legacy upload), so --fail-on-incompatible cannot check this live update against the installed binaries; not publishing. Link a known-compatible baseline first: run a native release (release_target=native, build_mode=release, native_platform=both), whose baseline records the native plugins." >&2
+            exit 1
+          fi
+          echo "Channel ${CAPGO_CHANNEL} bundle ${NAME} records ${COUNT} native packages: the compatibility check applies."
       - name: Use the metadata update strategy on the channel
         env:
           CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
