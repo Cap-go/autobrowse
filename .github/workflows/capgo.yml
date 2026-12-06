@@ -125,11 +125,13 @@ permissions:
 # Queue releases instead of cancelling them: a cancelled job does not stop the
 # Capgo cloud build it started, which then blocks the next build slot.
 concurrency:
-  # One release at a time per channel, across every ref, from detection through the tag move, so two
+  # Native version reservations are per app, not per channel: with one group per channel, a lower native
+  # version on one channel could be submitted after a higher one reserved on another.
+  # One release at a time for the app, across every channel and every ref, from detection through the tag move, so two
   # releases can never race on the release tag or the channel. `queue: max` keeps every pending release
   # (up to 100) instead of the default single pending slot, so a manual dispatch never replaces a pending
   # main push (or the reverse).
-  group: capgo-release-${{ github.event.inputs.channel || 'production' }}
+  group: capgo-release
   cancel-in-progress: false
   queue: max
 
@@ -139,8 +141,6 @@ env:
   CAPGO_BUILD_MODE: ${{ github.event.inputs.build_mode || 'release' }}
   # true only for a manual dispatch that intentionally rolls the channel back to older web content.
   ALLOW_ROLLBACK: ${{ github.event.inputs.allow_rollback || 'false' }}
-  # Release builds, the baseline and the tag move re-check that the release commit is on this branch.
-  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
   # Marks the commit of the last successful native release on the channel (see the header).
   RELEASE_TAG: capgo-native-${{ github.event.inputs.channel || 'production' }}
 
@@ -197,10 +197,12 @@ jobs:
         env:
           CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
           RELEASE_TARGET: ${{ github.event.inputs.release_target || 'auto' }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           NATIVE_PLATFORM: ${{ github.event.inputs.native_platform || 'both' }}
         run: |
           : "${CAPGO_TOKEN:?Missing CAPGO_TOKEN secret}"
+          # The repository's current default branch, read from origin (not the event payload, which a queued run
+          # keeps even if the default branch changes). Empty if it cannot be read: every check below then fails closed.
+          DEFAULT_BRANCH="$(git ls-remote --symref origin HEAD 2>/dev/null | sed -nE 's#^ref: refs/heads/([^[:space:]]+)[[:space:]]+HEAD$#\1#p' || true)"
           SEMVER='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
           if [[ ! "$CAPGO_CHANNEL" =~ ^[A-Za-z0-9._-]+$ ]]; then
             echo "::error::Invalid channel name '$CAPGO_CHANNEL'" >&2
@@ -405,7 +407,7 @@ jobs:
 
           #    A release-mode native build must also be above every other commit's version reservation.
           if [[ "$RELEASE_TYPE" == "native" && "$CAPGO_BUILD_MODE" == "release" ]]; then
-            # Every reservation of another commit must be below this version: a higher native version may already
+            # Every reservation of another commit (reservations are per app, whatever the channel) must be below this version: a higher native version may already
             # be in a store from a partial release, and a lower one after it could still reach users (Play orders
             # builds by versionCode). Equal is allowed only for this commit's own reservation. Fail closed if the
             # reservations cannot be listed.
@@ -696,6 +698,10 @@ jobs:
             fi
           else
             NOW="$(printf '%s\n' "$NOW_OUT" | tr -d '\r' | sed -E 's/^[^0-9]*//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+' | tail -n 1 || true)"
+            if [[ -z "$NOW" ]]; then
+              echo "::error::Channel ${CAPGO_CHANNEL} re-read returned no bundle version (output: ${NOW_OUT}); treating it as changed, not publishing." >&2
+              exit 1
+            fi
           fi
           if [[ "$NOW" != "$ACCEPTED_BUNDLE" ]]; then
             echo "::error::Channel ${CAPGO_CHANNEL} now holds ${NOW:-no bundle}, not ${ACCEPTED_BUNDLE:-no bundle} as checked earlier in this job (relinked meanwhile); not publishing. Re-run the job to check the new bundle." >&2
@@ -812,6 +818,9 @@ jobs:
           APP_VERSION: ${{ needs.detect-release.outputs.app_version }}
         run: |
           : "${CAPGO_TOKEN:?Missing CAPGO_TOKEN secret}"
+          # The repository's current default branch, read from origin (not the event payload, which a queued run
+          # keeps even if the default branch changes). Empty if it cannot be read: every check below then fails closed.
+          DEFAULT_BRANCH="$(git ls-remote --symref origin HEAD 2>/dev/null | sed -nE 's#^ref: refs/heads/([^[:space:]]+)[[:space:]]+HEAD$#\1#p' || true)"
           # The release commit must still be on the live default branch (a retry reuses detection's result, and the
           # branch could have been rewritten since). Unshallow first so the ancestry check sees the history.
           if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]] && ! git fetch --quiet --no-tags --unshallow origin; then
@@ -826,7 +835,7 @@ jobs:
             echo "::error::${GITHUB_SHA::7} is no longer on ${DEFAULT_BRANCH} (the branch was rewritten after detection); not continuing. Release again from ${DEFAULT_BRANCH}." >&2
             exit 1
           fi
-          # Every reservation of another commit must be below this version: a higher native version may already
+          # Every reservation of another commit (reservations are per app, whatever the channel) must be below this version: a higher native version may already
           # be in a store from a partial release, and a lower one after it could still reach users (Play orders
           # builds by versionCode). Equal is allowed only for this commit's own reservation. Fail closed if the
           # reservations cannot be listed.
@@ -1047,6 +1056,9 @@ jobs:
           APP_VERSION: ${{ needs.detect-release.outputs.app_version }}
         run: |
           : "${CAPGO_TOKEN:?Missing CAPGO_TOKEN secret}"
+          # The repository's current default branch, read from origin (not the event payload, which a queued run
+          # keeps even if the default branch changes). Empty if it cannot be read: every check below then fails closed.
+          DEFAULT_BRANCH="$(git ls-remote --symref origin HEAD 2>/dev/null | sed -nE 's#^ref: refs/heads/([^[:space:]]+)[[:space:]]+HEAD$#\1#p' || true)"
           # The release commit must still be on the live default branch (a retry reuses detection's result, and the
           # branch could have been rewritten since). Unshallow first so the ancestry check sees the history.
           if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]] && ! git fetch --quiet --no-tags --unshallow origin; then
@@ -1061,7 +1073,7 @@ jobs:
             echo "::error::${GITHUB_SHA::7} is no longer on ${DEFAULT_BRANCH} (the branch was rewritten after detection); not continuing. Release again from ${DEFAULT_BRANCH}." >&2
             exit 1
           fi
-          # Every reservation of another commit must be below this version: a higher native version may already
+          # Every reservation of another commit (reservations are per app, whatever the channel) must be below this version: a higher native version may already
           # be in a store from a partial release, and a lower one after it could still reach users (Play orders
           # builds by versionCode). Equal is allowed only for this commit's own reservation. Fail closed if the
           # reservations cannot be listed.
@@ -1311,6 +1323,9 @@ jobs:
           BOOTSTRAP: ${{ needs.detect-release.outputs.bootstrap }}
           APP_VERSION: ${{ needs.detect-release.outputs.app_version }}
         run: |
+          # The repository's current default branch, read from origin (not the event payload, which a queued run
+          # keeps even if the default branch changes). Empty if it cannot be read: every check below then fails closed.
+          DEFAULT_BRANCH="$(git ls-remote --symref origin HEAD 2>/dev/null | sed -nE 's#^ref: refs/heads/([^[:space:]]+)[[:space:]]+HEAD$#\1#p' || true)"
           # The release commit must still be on the live default branch (a retry reuses detection's result, and the
           # branch could have been rewritten since). Unshallow first so the ancestry check sees the history.
           if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]] && ! git fetch --quiet --no-tags --unshallow origin; then
@@ -1481,6 +1496,10 @@ jobs:
             fi
           else
             NOW="$(printf '%s\n' "$NOW_OUT" | tr -d '\r' | sed -E 's/^[^0-9]*//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+' | tail -n 1 || true)"
+            if [[ -z "$NOW" ]]; then
+              echo "::error::Channel ${CAPGO_CHANNEL} re-read returned no bundle version (output: ${NOW_OUT}); treating it as changed, not publishing." >&2
+              exit 1
+            fi
           fi
           if [[ "$NOW" != "$ACCEPTED_BUNDLE" ]]; then
             echo "::error::Channel ${CAPGO_CHANNEL} now holds ${NOW:-no bundle}, not ${ACCEPTED_BUNDLE:-no bundle} as checked earlier in this job (relinked meanwhile); not publishing. Re-run the job to check the new bundle." >&2
@@ -1503,6 +1522,9 @@ jobs:
           ACCEPTED_REF: ${{ steps.tag-check.outputs.accepted_ref }}
           BOOTSTRAP: ${{ needs.detect-release.outputs.bootstrap }}
         run: |
+          # The repository's current default branch, read from origin (not the event payload, which a queued run
+          # keeps even if the default branch changes). Empty if it cannot be read: every check below then fails closed.
+          DEFAULT_BRANCH="$(git ls-remote --symref origin HEAD 2>/dev/null | sed -nE 's#^ref: refs/heads/([^[:space:]]+)[[:space:]]+HEAD$#\1#p' || true)"
           # The release commit must still be on the live default branch (a retry reuses detection's result, and the
           # branch could have been rewritten since). Unshallow first so the ancestry check sees the history.
           if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]] && ! git fetch --quiet --no-tags --unshallow origin; then
