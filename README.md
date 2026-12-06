@@ -97,19 +97,7 @@ live updates, no App Store review. Delta updates send only changed files.
 
 Releases are shipped by the **Capgo Release** workflow (`.github/workflows/capgo.yml`) on every push to
 `main` that touches the app (see "Capgo CI" below); to force one, run it manually with `release_target=ota`.
-The old `release:live` script was removed: once the workflow switches the channel to the `metadata` update
-strategy, Capgo rejects uploads without a minimum update version. A manual upload (only while no Capgo
-Release run is queued or running) must supply the released native version, the `native-version` note on the
-`capgo-native-production` tag:
-
-```sh
-git fetch --force origin refs/tags/capgo-native-production:refs/tags/capgo-native-production
-FLOOR="$(git for-each-ref --format='%(contents)' refs/tags/capgo-native-production | sed -n 's/^native-version=//p')"
-bun run build && bunx @capgo/cli@latest bundle upload app.capgo.browser --channel production --delta \
-  --fail-on-incompatible --min-update-version "$FLOOR" --bundle "$(jq -r .version package.json)+manual.$(date +%s)"
-```
-
-Prefer the workflow: it also refuses stale runs and channels without native package metadata.
+The old `release:live` script was removed. Manual uploads to the CI-managed channel (`bundle upload` to `production` from a laptop or any other script) are not supported: they bypass the workflow's release tag, live update floor, source-order and native metadata guards. To ship a live update outside the automatic trigger, run **Capgo Release** manually (`workflow_dispatch`) with `release_target=ota`; set `allow_rollback=true` only after checking that the run's commit should replace the channel's current web content (an intentional rollback).
 
 Devices download in the background and switch on next launch. A bundle that does not
 call `CapacitorUpdater.notifyAppReady()` within 10 s rolls back automatically.
@@ -143,7 +131,7 @@ makes the CLI ignore the stored credentials).
   release after approval, release notes "Bug fixes and improvements."). The detection job checks them before
   either platform builds and fails if any is missing, because the baseline that follows raises the live
   update floor and the new binary must reach both stores.
-  The floor advances when the binaries are submitted to the stores: the workflow does not wait for App Store approval, so older iOS binaries get no new live updates until users install the approved version (a gap accepted for the review window).
+  The floor and the release tag advance when the native baseline is published, after both binaries were submitted to the stores; store submission alone moves neither. The workflow does not wait for App Store approval, so once the baseline is published older iOS binaries get no new live updates until users install the approved version (a gap accepted for the review window). If both stores accepted the binaries but the `upload-native-baseline` job failed, the floor has not advanced: when the baseline upload itself failed, the channel keeps its previous bundle and live updates still publish with the old floor; when the baseline was uploaded but the tag move failed, live updates are refused ("a native release did not finish moving the tag"). In both cases re-run the failed `upload-native-baseline` job, which publishes the baseline and moves the tag.
 - A release-mode native build always builds both platforms: `native_platform=android` or `ios` with
   `build_mode=release` fails at detection. A release-mode native build must also run on a commit already on
   `main` (the tag moves onto it).
@@ -162,7 +150,7 @@ reuses it; a run from any other commit with that `package.json` version fails be
 version bump. Delete a reservation tag by hand (`git push origin :refs/tags/capgo-native-version-<version>`)
 only if you are sure no store received that version and no run for it is queued or running.
 
-**Bootstrap (once, before the first release).** Every run reads the release marker tag
+**Bootstrap (once, before the first release).** Every run (a push to `main` that matches the path filters, or a manual run) reads the release marker tag
 `capgo-native-production` (`capgo-native-<channel>` for other channels). Until it exists every automatic run
 fails, so no live update can reach the installed binaries before a native baseline is recorded. A manual
 `release_target=native` + `build_mode=debug` test build works before the tag exists (Capgo download only, no
@@ -192,4 +180,4 @@ release; a live update refuses to publish to it.
 
 **Native package metadata.** A live update is only published when the channel's linked bundle records its native packages (read from the Capgo API before the upload). A legacy bundle uploaded without that metadata would make `--fail-on-incompatible` skip its comparison, so the live update is refused until a native release (`release_target=native`, `build_mode=release`, `native_platform=both`) links a baseline that records them.
 
-**Source order and debug runs.** Live update bundles are named `<version>+build.<run>.<attempt>.<sha7>` and native baselines `<version>+native.<run>.<attempt>.<sha7>`. Before any upload or store build, the workflow requires the commit recorded in the channel's current bundle name to be contained in the run's commit, so an older ref can never replace newer web content. A manual dispatch with `allow_rollback=true` skips only that check, for an intentional rollback. A live update refuses a channel bundle whose name records no commit (older `+build.N.A` / `-build.N` names, bundles uploaded by hand, or anything else unparseable): run a native release first (its baseline records its commit), or verify that the run's commit contains the channel's web content and dispatch with `allow_rollback=true`. A native release (including the bootstrap) still proceeds over such a bundle with a warning, since it is gated by the native version and the release tag's ancestry and its baseline replaces the bundle with one that records a commit. After that first native release the channel always holds a `+native.*.<sha7>` or `+build.*.<sha7>` bundle. An empty channel is handled separately (only a native release can seed it). `build_mode=debug` never publishes a live update: with `release_target=auto` it runs a native test build, and `release_target=ota` is refused. Each release-mode build job also re-checks that the `capgo-native-version-<version>` reservation still points at the run's commit before it requests a store build.
+**Source order and debug runs.** Live update bundles are named `<version>+build.<run>.<attempt>.<sha7>` and native baselines `<version>+native.<run>.<attempt>.<sha7>`. Before any upload or store build, the workflow requires the commit recorded in the channel's current bundle name to be contained in the run's commit, so an older ref can never replace newer web content. A manual dispatch with `allow_rollback=true` skips only that check, for an intentional rollback. A live update refuses a channel bundle whose name records no commit (older `+build.N.A` / `-build.N` names, bundles uploaded by hand, or anything else unparseable): run a native release first (its baseline records its commit), or verify that the run's commit contains the channel's web content and dispatch with `allow_rollback=true`. A native release (including the bootstrap) still proceeds over such a bundle with a warning, since it is gated by the native version and the release tag's ancestry and its baseline replaces the bundle with one that records a commit. After that first native release the channel always holds a `+native.*.<sha7>` or `+build.*.<sha7>` bundle. An empty channel is handled separately (only a native release can seed it). `build_mode=debug` never publishes a live update: with `release_target=auto` it runs a native test build, and `release_target=ota` is refused. Each release-mode build job also re-checks that the `capgo-native-version-<version>` reservation still points at the run's commit before it requests a store build. Release-mode build jobs, the baseline job and the tag move also re-check that the run's commit is still on the live default branch, and a release-mode native build must be above every `capgo-native-version-*` reservation that belongs to another commit (a higher version may already be in a store), checked at detection and again before each build. Right before each live update or baseline upload, the job re-reads the channel's current bundle and stops if it changed since its source-order and metadata checks. Debug native builds skip the release tag ancestry check, so they can be built from any branch.
