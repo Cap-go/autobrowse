@@ -122,7 +122,7 @@ The **Capgo Release** workflow verifies the project (lint, typecheck, tests, bui
 live update and a native build: a manual `release_target` wins; otherwise any change since the release tag
 under `ios/`, `android/`, `capacitor.config.*`, the native parts of `plugins/*`, or in the resolved
 `@capacitor/core|ios|android` versions in `bun.lock` goes native; otherwise `bundle releaseType` decides. Live
-updates upload the web bundle (`<version>+build.<run>.<attempt>`, `--fail-on-incompatible`,
+updates upload the web bundle (`<version>+build.<run>.<attempt>.<sha7>`, `--fail-on-incompatible`,
 `--min-update-version` = native version on the release tag). Native releases request Capgo Builds for both
 platforms, then upload the same web build as the channel's native baseline
 (`<version>+native.<run>.<attempt>.<sha7>`) and move the release tag. Every `build request` passes
@@ -143,6 +143,7 @@ makes the CLI ignore the stored credentials).
   release after approval, release notes "Bug fixes and improvements."). The detection job checks them before
   either platform builds and fails if any is missing, because the baseline that follows raises the live
   update floor and the new binary must reach both stores.
+  The floor advances when the binaries are submitted to the stores: the workflow does not wait for App Store approval, so older iOS binaries get no new live updates until users install the approved version (a gap accepted for the review window).
 - A release-mode native build always builds both platforms: `native_platform=android` or `ios` with
   `build_mode=release` fails at detection. A release-mode native build must also run on a commit already on
   `main` (the tag moves onto it).
@@ -190,3 +191,5 @@ cannot. A channel with no bundle linked yet ("does not have a bundle linked") ca
 release; a live update refuses to publish to it.
 
 **Native package metadata.** A live update is only published when the channel's linked bundle records its native packages (read from the Capgo API before the upload). A legacy bundle uploaded without that metadata would make `--fail-on-incompatible` skip its comparison, so the live update is refused until a native release (`release_target=native`, `build_mode=release`, `native_platform=both`) links a baseline that records them.
+
+**Source order and debug runs.** Live update bundles are named `<version>+build.<run>.<attempt>.<sha7>` and native baselines `<version>+native.<run>.<attempt>.<sha7>`. Before any upload or store build, the workflow requires the commit recorded in the channel's current bundle name to be contained in the run's commit, so an older ref can never replace newer web content. A manual dispatch with `allow_rollback=true` skips only that check, for an intentional rollback. Older names without a commit are not checked. `build_mode=debug` never publishes a live update: with `release_target=auto` it runs a native test build, and `release_target=ota` is refused. Each release-mode build job also re-checks that the `capgo-native-version-<version>` reservation still points at the run's commit before it requests a store build.

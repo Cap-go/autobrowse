@@ -27,7 +27,7 @@ name: Capgo Release
 # binaries (--sync-ios-version --sync-android-version, with --skip-marketing-version-bump so iOS does not
 # bump it on its own). A release-mode native release requires it strictly greater than the native version on
 # the release tag, so every native release ships one new version on both platforms.
-# OTA bundles are <version>+build.<run>.<attempt>, native baselines <version>+native.<run>.<attempt>.<sha7>:
+# OTA bundles are <version>+build.<run>.<attempt>.<sha7>, native baselines <version>+native.<run>.<attempt>.<sha7>:
 # build metadata keeps the same semver precedence as the native version, so "Updates Under Native: No"
 # (disableAutoUpdateUnderNative) does not block them.
 #
@@ -44,7 +44,9 @@ name: Capgo Release
 # one switches the CLI to local credentials only). Release builds need the store keys among them:
 # PLAY_CONFIG_JSON (Play production upload) and APPLE_KEY_ID/APPLE_ISSUER_ID/APPLE_KEY_CONTENT (App Store
 # Connect upload), because the baseline and tag move raise the live update floor, so the new binary must
-# reach users through both stores. detect-release checks the stored keys of both platforms before either
+# reach users through both stores. The floor advances at store
+# submission (the workflow does not wait for App Store approval): older iOS binaries get no new live
+# updates until users install the approved version, a gap accepted for the review window. detect-release checks the stored keys of both platforms before either
 # build starts, so one store can never receive a release whose other platform cannot ship. Release Android
 # builds go to the Play production track as completed; release iOS builds are submitted to App Store review
 # and released automatically after approval. Every `build request` passes --output-upload
@@ -111,6 +113,11 @@ on:
         options:
           - release
           - debug
+      allow_rollback:
+        description: Allow a release from a commit that does not contain the channel's current bundle (intentional rollback)
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -130,6 +137,8 @@ env:
   APP_ID: app.capgo.browser
   CAPGO_CHANNEL: ${{ github.event.inputs.channel || 'production' }}
   CAPGO_BUILD_MODE: ${{ github.event.inputs.build_mode || 'release' }}
+  # true only for a manual dispatch that intentionally rolls the channel back to older web content.
+  ALLOW_ROLLBACK: ${{ github.event.inputs.allow_rollback || 'false' }}
   # Marks the commit of the last successful native release on the channel (see the header).
   RELEASE_TAG: capgo-native-${{ github.event.inputs.channel || 'production' }}
 
@@ -195,6 +204,11 @@ jobs:
             echo "::error::Invalid channel name '$CAPGO_CHANNEL'" >&2
             exit 1
           fi
+          # A debug dispatch is a test build: it never publishes a live update (auto routes native below).
+          if [[ "$CAPGO_BUILD_MODE" == "debug" && "$RELEASE_TARGET" == "ota" ]]; then
+            echo "::error::build_mode=debug is a native test build and never publishes a live update; use release_target=native (or auto) with build_mode=debug, or build_mode=release for a live update." >&2
+            exit 1
+          fi
 
           # 0. The release tag marks the last successful native release. Without it we cannot tell
           #    which native changes are already in the stores, so every automatic run fails closed (no live
@@ -209,7 +223,7 @@ jobs:
           TAG_SHA=
           RELEASED_VERSION=
           if ! git rev-parse -q --verify "refs/tags/${RELEASE_TAG}^{commit}" >/dev/null; then
-            if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$RELEASE_TARGET" == "native" && "$CAPGO_BUILD_MODE" == "debug" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$CAPGO_BUILD_MODE" == "debug" ]]; then
               if [[ ! "$APP_VERSION" =~ $SEMVER ]]; then
                 echo "::error::Version '$APP_VERSION' must be MAJOR.MINOR.PATCH (package.json version is the native app version)" >&2
                 exit 1
@@ -280,6 +294,11 @@ jobs:
             native) RELEASE_TYPE=native ;;
             *) RELEASE_TYPE= ;;
           esac
+          # A debug dispatch (release_target auto or native; ota was refused above) is always a native test build,
+          # so it can never publish a live update to the channel.
+          if [[ "$CAPGO_BUILD_MODE" == "debug" ]]; then
+            RELEASE_TYPE=native
+          fi
 
           # 2. Native source/config changed since the last successful native release -> native.
           #    `bundle releaseType` only compares native plugin metadata, so it cannot see edits to the
@@ -498,8 +517,8 @@ jobs:
           fi
       - name: Stop if a newer run already shipped to the channel
         # OTA releases never move the release tag, so a retried older run could replace a newer live
-        # update. Bundle names carry this workflow's run number (+build.N.A / +native.N.A.S, and the older
-        # -build.N names): refuse to publish when the channel already holds a bundle from a later run.
+        # update. Bundle names carry this workflow's run number and source commit (+build.N.A.S / +native.N.A.S, and
+        # the older +build.N.A / -build.N names): refuse to publish when the channel already holds a bundle from a later run.
         env:
           CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
           RELEASED_VERSION: ${{ needs.detect-release.outputs.released_version }}
@@ -528,6 +547,31 @@ jobs:
           fi
           CURRENT_RUN="$(sed -nE 's/.*[+-](build|native)\.([0-9]+).*/\2/p' <<< "$CURRENT")"
           echo "Channel ${CAPGO_CHANNEL} bundle: ${CURRENT:-none} (run ${CURRENT_RUN:-n/a}); this run: ${GITHUB_RUN_NUMBER}"
+          # Source order: a bundle name ending in .<sha7> (+build.<run>.<attempt>.<sha7> or
+          # +native.<run>.<attempt>.<sha7>) records the commit it was built from. This run must contain that
+          # commit, so an older ref can never replace newer web content even with a higher run number. Older
+          # names without a commit are not checked. allow_rollback=true (manual dispatch) skips only this check.
+          CURRENT_SRC="$(sed -nE 's/^[^+]*\+(build|native)\.[0-9]+\.[0-9]+\.([0-9a-f]{7})$/\2/p' <<< "$CURRENT")"
+          if [[ -n "$CURRENT_SRC" ]]; then
+            if [[ "$ALLOW_ROLLBACK" == "true" ]]; then
+              echo "::warning::allow_rollback=true: not checking that ${GITHUB_SHA::7} contains ${CURRENT_SRC}, the source of ${CAPGO_CHANNEL}'s ${CURRENT}."
+            else
+              if ! git cat-file -e "${CURRENT_SRC}^{commit}" 2>/dev/null; then
+                if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+                  git fetch --quiet --no-tags --unshallow origin || true
+                fi
+                git fetch --quiet --no-tags origin '+refs/heads/*:refs/remotes/origin/*' || true
+              fi
+              if ! CURRENT_SRC_SHA="$(git rev-parse -q --verify "${CURRENT_SRC}^{commit}")"; then
+                echo "::error::Cannot resolve commit ${CURRENT_SRC} (source of ${CAPGO_CHANNEL}'s ${CURRENT}), so this run cannot prove it contains the channel's web content; not continuing. Use allow_rollback=true for an intentional rollback." >&2
+                exit 1
+              fi
+              if ! git merge-base --is-ancestor "$CURRENT_SRC_SHA" "$GITHUB_SHA"; then
+                echo "::error::${CAPGO_CHANNEL} holds ${CURRENT} built from ${CURRENT_SRC}, which ${GITHUB_SHA::7} does not contain: this would roll the channel back to older web content. Release from a commit that contains it, or dispatch with allow_rollback=true for an intentional rollback." >&2
+                exit 1
+              fi
+            fi
+          fi
           if [[ -n "$CURRENT_RUN" && "$CURRENT_RUN" -gt "$GITHUB_RUN_NUMBER" ]]; then
             echo "::error::${CAPGO_CHANNEL} already has ${CURRENT} from run ${CURRENT_RUN}, newer than this run (${GITHUB_RUN_NUMBER}). Not replacing it with an older build." >&2
             exit 1
@@ -599,7 +643,7 @@ jobs:
           bunx @capgo/cli@latest bundle upload "$APP_ID" \
             --path dist \
             --channel "$CAPGO_CHANNEL" \
-            --bundle "${APP_VERSION}+build.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --bundle "${APP_VERSION}+build.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}.${GITHUB_SHA::7}" \
             --comment "GitHub ${GITHUB_SHA::7}" \
             --delta \
             --fail-on-incompatible \
@@ -692,6 +736,22 @@ jobs:
           APP_VERSION: ${{ needs.detect-release.outputs.app_version }}
         run: |
           : "${CAPGO_TOKEN:?Missing CAPGO_TOKEN secret}"
+          # The version reservation must still point at this commit: a retry of this job reuses the earlier
+          # reserve-native-version result, but the reservation could have been deleted and taken by another
+          # commit since. Fail closed if it cannot be read.
+          RESERVE_TAG="capgo-native-version-${APP_VERSION}"
+          if ! RESERVED="$(git ls-remote --exit-code origin "refs/tags/${RESERVE_TAG}" "refs/tags/${RESERVE_TAG}^{}")"; then
+            echo "::error::Could not read ${RESERVE_TAG} from origin (missing or unreadable); not building. Re-run the whole workflow." >&2
+            exit 1
+          fi
+          RESERVED_SHA="$(awk -v r="refs/tags/${RESERVE_TAG}^{}" '$2 == r { print $1 }' <<< "$RESERVED")"
+          if [[ -z "$RESERVED_SHA" ]]; then
+            RESERVED_SHA="$(awk -v r="refs/tags/${RESERVE_TAG}" '$2 == r { print $1 }' <<< "$RESERVED")"
+          fi
+          if [[ "$RESERVED_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::Native version ${APP_VERSION} is now reserved for ${RESERVED_SHA::7} (${RESERVE_TAG}), not ${GITHUB_SHA::7}; not submitting this commit's binaries. Bump the version and start a new run." >&2
+            exit 1
+          fi
           if [[ "$BOOTSTRAP" == "true" ]]; then
             # Bootstrap: detection found no release tag and this run creates it, so it must still be absent.
             RC=0
@@ -736,6 +796,31 @@ jobs:
           fi
           CURRENT_RUN="$(sed -nE 's/.*[+-](build|native)\.([0-9]+).*/\2/p' <<< "$CURRENT")"
           echo "Channel ${CAPGO_CHANNEL} bundle: ${CURRENT:-none} (run ${CURRENT_RUN:-n/a}); this run: ${GITHUB_RUN_NUMBER}"
+          # Source order: a bundle name ending in .<sha7> (+build.<run>.<attempt>.<sha7> or
+          # +native.<run>.<attempt>.<sha7>) records the commit it was built from. This run must contain that
+          # commit, so an older ref can never replace newer web content even with a higher run number. Older
+          # names without a commit are not checked. allow_rollback=true (manual dispatch) skips only this check.
+          CURRENT_SRC="$(sed -nE 's/^[^+]*\+(build|native)\.[0-9]+\.[0-9]+\.([0-9a-f]{7})$/\2/p' <<< "$CURRENT")"
+          if [[ -n "$CURRENT_SRC" ]]; then
+            if [[ "$ALLOW_ROLLBACK" == "true" ]]; then
+              echo "::warning::allow_rollback=true: not checking that ${GITHUB_SHA::7} contains ${CURRENT_SRC}, the source of ${CAPGO_CHANNEL}'s ${CURRENT}."
+            else
+              if ! git cat-file -e "${CURRENT_SRC}^{commit}" 2>/dev/null; then
+                if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+                  git fetch --quiet --no-tags --unshallow origin || true
+                fi
+                git fetch --quiet --no-tags origin '+refs/heads/*:refs/remotes/origin/*' || true
+              fi
+              if ! CURRENT_SRC_SHA="$(git rev-parse -q --verify "${CURRENT_SRC}^{commit}")"; then
+                echo "::error::Cannot resolve commit ${CURRENT_SRC} (source of ${CAPGO_CHANNEL}'s ${CURRENT}), so this run cannot prove it contains the channel's web content; not continuing. Use allow_rollback=true for an intentional rollback." >&2
+                exit 1
+              fi
+              if ! git merge-base --is-ancestor "$CURRENT_SRC_SHA" "$GITHUB_SHA"; then
+                echo "::error::${CAPGO_CHANNEL} holds ${CURRENT} built from ${CURRENT_SRC}, which ${GITHUB_SHA::7} does not contain: this would roll the channel back to older web content. Release from a commit that contains it, or dispatch with allow_rollback=true for an intentional rollback." >&2
+                exit 1
+              fi
+            fi
+          fi
           if [[ -n "$CURRENT_RUN" && "$CURRENT_RUN" -gt "$GITHUB_RUN_NUMBER" ]]; then
             echo "::error::${CAPGO_CHANNEL} already has ${CURRENT} from run ${CURRENT_RUN}, newer than this run (${GITHUB_RUN_NUMBER}). Not submitting older binaries to the stores; start a new release run instead." >&2
             exit 1
@@ -832,6 +917,22 @@ jobs:
           APP_VERSION: ${{ needs.detect-release.outputs.app_version }}
         run: |
           : "${CAPGO_TOKEN:?Missing CAPGO_TOKEN secret}"
+          # The version reservation must still point at this commit: a retry of this job reuses the earlier
+          # reserve-native-version result, but the reservation could have been deleted and taken by another
+          # commit since. Fail closed if it cannot be read.
+          RESERVE_TAG="capgo-native-version-${APP_VERSION}"
+          if ! RESERVED="$(git ls-remote --exit-code origin "refs/tags/${RESERVE_TAG}" "refs/tags/${RESERVE_TAG}^{}")"; then
+            echo "::error::Could not read ${RESERVE_TAG} from origin (missing or unreadable); not building. Re-run the whole workflow." >&2
+            exit 1
+          fi
+          RESERVED_SHA="$(awk -v r="refs/tags/${RESERVE_TAG}^{}" '$2 == r { print $1 }' <<< "$RESERVED")"
+          if [[ -z "$RESERVED_SHA" ]]; then
+            RESERVED_SHA="$(awk -v r="refs/tags/${RESERVE_TAG}" '$2 == r { print $1 }' <<< "$RESERVED")"
+          fi
+          if [[ "$RESERVED_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::Native version ${APP_VERSION} is now reserved for ${RESERVED_SHA::7} (${RESERVE_TAG}), not ${GITHUB_SHA::7}; not submitting this commit's binaries. Bump the version and start a new run." >&2
+            exit 1
+          fi
           if [[ "$BOOTSTRAP" == "true" ]]; then
             # Bootstrap: detection found no release tag and this run creates it, so it must still be absent.
             RC=0
@@ -876,6 +977,31 @@ jobs:
           fi
           CURRENT_RUN="$(sed -nE 's/.*[+-](build|native)\.([0-9]+).*/\2/p' <<< "$CURRENT")"
           echo "Channel ${CAPGO_CHANNEL} bundle: ${CURRENT:-none} (run ${CURRENT_RUN:-n/a}); this run: ${GITHUB_RUN_NUMBER}"
+          # Source order: a bundle name ending in .<sha7> (+build.<run>.<attempt>.<sha7> or
+          # +native.<run>.<attempt>.<sha7>) records the commit it was built from. This run must contain that
+          # commit, so an older ref can never replace newer web content even with a higher run number. Older
+          # names without a commit are not checked. allow_rollback=true (manual dispatch) skips only this check.
+          CURRENT_SRC="$(sed -nE 's/^[^+]*\+(build|native)\.[0-9]+\.[0-9]+\.([0-9a-f]{7})$/\2/p' <<< "$CURRENT")"
+          if [[ -n "$CURRENT_SRC" ]]; then
+            if [[ "$ALLOW_ROLLBACK" == "true" ]]; then
+              echo "::warning::allow_rollback=true: not checking that ${GITHUB_SHA::7} contains ${CURRENT_SRC}, the source of ${CAPGO_CHANNEL}'s ${CURRENT}."
+            else
+              if ! git cat-file -e "${CURRENT_SRC}^{commit}" 2>/dev/null; then
+                if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+                  git fetch --quiet --no-tags --unshallow origin || true
+                fi
+                git fetch --quiet --no-tags origin '+refs/heads/*:refs/remotes/origin/*' || true
+              fi
+              if ! CURRENT_SRC_SHA="$(git rev-parse -q --verify "${CURRENT_SRC}^{commit}")"; then
+                echo "::error::Cannot resolve commit ${CURRENT_SRC} (source of ${CAPGO_CHANNEL}'s ${CURRENT}), so this run cannot prove it contains the channel's web content; not continuing. Use allow_rollback=true for an intentional rollback." >&2
+                exit 1
+              fi
+              if ! git merge-base --is-ancestor "$CURRENT_SRC_SHA" "$GITHUB_SHA"; then
+                echo "::error::${CAPGO_CHANNEL} holds ${CURRENT} built from ${CURRENT_SRC}, which ${GITHUB_SHA::7} does not contain: this would roll the channel back to older web content. Release from a commit that contains it, or dispatch with allow_rollback=true for an intentional rollback." >&2
+                exit 1
+              fi
+            fi
+          fi
           if [[ -n "$CURRENT_RUN" && "$CURRENT_RUN" -gt "$GITHUB_RUN_NUMBER" ]]; then
             echo "::error::${CAPGO_CHANNEL} already has ${CURRENT} from run ${CURRENT_RUN}, newer than this run (${GITHUB_RUN_NUMBER}). Not submitting older binaries to the stores; start a new release run instead." >&2
             exit 1
@@ -959,9 +1085,11 @@ jobs:
   # advancing it (or the tag) after only one platform shipped would hand the other platform's old binary a
   # bundle it may not support. (A single-platform build is only allowed in debug mode, see detect-release.)
   # Debug builds never reach users, so they never publish a baseline or move the release tag (and do not
-  # need a version bump). Release builds always submit to both stores (detect-release fails without the
-  # stored PLAY_CONFIG_JSON or App Store Connect API key), so the new floor never strands users without a
-  # binary to install.
+  # need a version bump). Release builds always submit to both stores (the release
+  # credential check runs before either build). The floor advances at store submission, not at approval:
+  # this job does not wait for App Store review, so until Apple approves the new version and users install
+  # it, older iOS binaries keep their current bundle but get no new live updates (an accepted gap for the
+  # review window; Android goes straight to the Play production track).
   upload-native-baseline:
     name: Native baseline bundle (Capgo)
     runs-on: ubuntu-latest
@@ -1030,7 +1158,7 @@ jobs:
       - name: Stop if a newer run already shipped to the channel
         # A retried older run could replace a newer live update (OTA releases never move the release
         # tag; a re-run of a completed native release keeps passing the tag check). Bundle names carry
-        # this workflow's run number (+build.N.A / +native.N.A.S, and the older -build.N names): refuse to
+        # this workflow's run number (+build.N.A.S / +native.N.A.S, and the older -build.N names): refuse to
         # publish when the channel already holds a bundle from a later run.
         env:
           CAPGO_TOKEN: ${{ secrets.CAPGO_TOKEN }}
@@ -1062,6 +1190,31 @@ jobs:
           fi
           CURRENT_RUN="$(sed -nE 's/.*[+-](build|native)\.([0-9]+).*/\2/p' <<< "$CURRENT")"
           echo "Channel ${CAPGO_CHANNEL} bundle: ${CURRENT:-none} (run ${CURRENT_RUN:-n/a}); this run: ${GITHUB_RUN_NUMBER}"
+          # Source order: a bundle name ending in .<sha7> (+build.<run>.<attempt>.<sha7> or
+          # +native.<run>.<attempt>.<sha7>) records the commit it was built from. This run must contain that
+          # commit, so an older ref can never replace newer web content even with a higher run number. Older
+          # names without a commit are not checked. allow_rollback=true (manual dispatch) skips only this check.
+          CURRENT_SRC="$(sed -nE 's/^[^+]*\+(build|native)\.[0-9]+\.[0-9]+\.([0-9a-f]{7})$/\2/p' <<< "$CURRENT")"
+          if [[ -n "$CURRENT_SRC" ]]; then
+            if [[ "$ALLOW_ROLLBACK" == "true" ]]; then
+              echo "::warning::allow_rollback=true: not checking that ${GITHUB_SHA::7} contains ${CURRENT_SRC}, the source of ${CAPGO_CHANNEL}'s ${CURRENT}."
+            else
+              if ! git cat-file -e "${CURRENT_SRC}^{commit}" 2>/dev/null; then
+                if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+                  git fetch --quiet --no-tags --unshallow origin || true
+                fi
+                git fetch --quiet --no-tags origin '+refs/heads/*:refs/remotes/origin/*' || true
+              fi
+              if ! CURRENT_SRC_SHA="$(git rev-parse -q --verify "${CURRENT_SRC}^{commit}")"; then
+                echo "::error::Cannot resolve commit ${CURRENT_SRC} (source of ${CAPGO_CHANNEL}'s ${CURRENT}), so this run cannot prove it contains the channel's web content; not continuing. Use allow_rollback=true for an intentional rollback." >&2
+                exit 1
+              fi
+              if ! git merge-base --is-ancestor "$CURRENT_SRC_SHA" "$GITHUB_SHA"; then
+                echo "::error::${CAPGO_CHANNEL} holds ${CURRENT} built from ${CURRENT_SRC}, which ${GITHUB_SHA::7} does not contain: this would roll the channel back to older web content. Release from a commit that contains it, or dispatch with allow_rollback=true for an intentional rollback." >&2
+                exit 1
+              fi
+            fi
+          fi
           if [[ -n "$CURRENT_RUN" && "$CURRENT_RUN" -gt "$GITHUB_RUN_NUMBER" ]]; then
             # This run's dist is older than the channel's web content, so its baseline would roll the channel
             # back. The tag was not moved, so the native changes are still pending: the next push (or a
