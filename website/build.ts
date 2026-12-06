@@ -54,7 +54,8 @@ function layout(page: Page): string {
 <meta property="og:image" content="${SITE}/og.png">
 <meta property="og:url" content="${SITE}${page.path}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0E8F6E">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1211">
 <link rel="icon" href="/icon.png">
 <link rel="apple-touch-icon" href="/icon.png">
 <link rel="stylesheet" href="/style.css">
@@ -64,7 +65,7 @@ ${analytics}
 ${nav}
 <main>${page.body}</main>
 <footer class="foot">
-  <p><a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a> · <a href="/support/">Support</a> · <a href="/deeplinks/">Deep links</a> · <a href="${GITHUB}">Open source on GitHub</a></p>
+  <nav class="foot-links" aria-label="Footer"><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/support/">Support</a><a href="/deeplinks/">Deep links</a><a href="${GITHUB}">Open source on GitHub</a></nav>
   <p>© 2026 Digital shift OU · By <a href="https://capgo.app/?utm_source=autobrowse.dev">Capgo</a> and <a href="https://x.com/martindonadieu">Martin Donadieu</a> · Not affiliated with OpenAI.</p>
 </footer>
 </body>
@@ -72,8 +73,9 @@ ${nav}
 `;
 }
 
+// AVIF first (about half the bytes), JPEG for browsers without AVIF.
 const shot = (file: string, alt: string): string =>
-  `<img src="/shots/${file}.jpg" alt="${esc(alt)}" width="660" height="1434" loading="lazy">`;
+  `<picture><source type="image/avif" srcset="/shots/${file}.avif"><img src="/shots/${file}.jpg" alt="${esc(alt)}" width="660" height="1434" loading="lazy" decoding="async"></picture>`;
 
 const feature = (title: string, text: string): string => `<div class="feature"><h3>${title}</h3><p>${text}</p></div>`;
 
@@ -93,7 +95,7 @@ const home: Page = {
   <p><a href="${GITHUB}">View the source on GitHub</a></p>
 </section>
 
-<section class="shots" aria-label="Screenshots">
+<section class="shots" aria-label="Screenshots" tabindex="0">
   ${shot('01-chat', 'Agent summarizing Hacker News while the page is visible above the chat')}
   ${shot('02-shopping', 'Agent comparing product prices')}
   ${shot('04-tabs', 'Several tabs, each with its own agent')}
@@ -123,7 +125,7 @@ const home: Page = {
 <section class="band">
   <h2>Start tasks from anywhere</h2>
   <p>Any website, app, QR code or Shortcut can open Auto Browse with a task ready to start. The user always confirms first.</p>
-  <pre><code>${SITE}/run?prompt=Summarize%20this%20page&amp;url=https%3A%2F%2Fnews.ycombinator.com</code></pre>
+  <pre tabindex="0"><code>${SITE}/run?prompt=Summarize%20this%20page&amp;url=https%3A%2F%2Fnews.ycombinator.com</code></pre>
   <p><a href="/deeplinks/">Deep link docs</a></p>
 </section>
 `,
@@ -242,13 +244,13 @@ const deeplinks: Page = {
 <h1>Deep links</h1>
 <p>Websites, apps, ChatGPT answers, emails, QR codes and Shortcuts can open Auto Browse and prepare a task. Links never start the agent on their own: the task shows in a card with <strong>Start</strong>, <strong>Edit</strong> and <strong>Dismiss</strong>.</p>
 <h2>Formats</h2>
-<table>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Link formats"><table>
 <tr><th>Link</th><th>What it does</th></tr>
 <tr><td><code>${SITE}/run?prompt=…&amp;url=…</code></td><td>New tab, loads <code>url</code> (optional) and offers <code>prompt</code></td></tr>
 <tr><td><code>${SITE}/open?url=…</code></td><td>New tab with <code>url</code></td></tr>
 <tr><td><code>autobrowse://run?prompt=…&amp;url=…</code></td><td>Same as <code>/run</code>, app only</td></tr>
 <tr><td><code>autobrowse://open?url=…</code></td><td>Same as <code>/open</code>, app only</td></tr>
-</table>
+</table></div>
 <p>The <code>https://autobrowse.dev</code> links open the app when it is installed, and this website otherwise.</p>
 <h2>Parameters</h2>
 <ul>
@@ -319,6 +321,7 @@ await $`sips -Z 192 ${join(REPO, 'store/icon/AppIcon-1024.png')} --out ${join(OU
 mkdirSync(join(OUT, 'shots'), { recursive: true });
 for (const name of ['01-chat', '02-shopping', '03-main', '04-tabs']) {
   await $`sips -Z 1434 -s format jpeg -s formatOptions 80 ${join(REPO, `store/screenshots/iphone-6.9/${name}.png`)} --out ${join(OUT, `shots/${name}.jpg`)}`.quiet();
+  await $`sips -Z 1434 -s format avif -s formatOptions 60 ${join(REPO, `store/screenshots/iphone-6.9/${name}.png`)} --out ${join(OUT, `shots/${name}.avif`)}`.quiet();
 }
 cpSync(join(REPO, 'store/android/feature-graphic.png'), join(OUT, 'og.png'));
 

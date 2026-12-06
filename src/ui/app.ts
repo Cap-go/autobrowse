@@ -664,7 +664,7 @@ function bindSheetDrag(sheet: HTMLElement, backdrop: HTMLElement, close: () => v
     if (!dragging) return;
     dragging = false;
     const offset = Math.max(0, lastY - startY);
-    sheet.style.transition = 'transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1)';
+    sheet.style.transition = 'transform 0.25s var(--ease-drawer)';
     backdrop.style.transition = 'background-color 0.25s ease';
     if (offset > sheet.offsetHeight * 0.25 || velocity > 0.6) {
       sheet.style.transform = 'translateY(100%)';
