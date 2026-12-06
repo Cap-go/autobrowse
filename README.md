@@ -95,10 +95,85 @@ bunx @capacitor/assets generate --ios --android --iconBackgroundColor '#14c7c0' 
 Web-layer changes (everything in `src/`) ship instantly with [Capgo](https://capgo.app)
 live updates, no App Store review. Delta updates send only changed files.
 
-1. Bump `version` in `package.json` (patch for fixes, e.g. `1.0.1`).
-2. `bun run release:live` (build + `@capgo/cli bundle upload --channel production --delta`).
+Releases are shipped by the **Capgo Release** workflow (`.github/workflows/capgo.yml`) on every push to
+`main` that touches the app (see "Capgo CI" below). `bun run release:live` (build + `@capgo/cli bundle upload
+--channel production --delta`) is a manual escape hatch only: it bypasses the workflow's floor and
+compatibility checks.
 
 Devices download in the background and switch on next launch. A bundle that does not
 call `CapacitorUpdater.notifyAppReady()` within 10 s rolls back automatically.
 Native changes (new plugins, `Info.plist`, entitlements) still need a store build.
 Dashboard: https://console.capgo.app/app/app.capgo.browser
+
+## Capgo CI
+
+The **Capgo Release** workflow verifies the project (lint, typecheck, tests, build), then decides between a
+live update and a native build: a manual `release_target` wins; otherwise any change since the release tag
+under `ios/`, `android/`, `capacitor.config.*`, the native parts of `plugins/*`, or in the resolved
+`@capacitor/core|ios|android` versions in `bun.lock` goes native; otherwise `bundle releaseType` decides. Live
+updates upload the web bundle (`<version>+build.<run>.<attempt>`, `--fail-on-incompatible`,
+`--min-update-version` = native version on the release tag). Native releases request Capgo Builds for both
+platforms, then upload the same web build as the channel's native baseline
+(`<version>+native.<run>.<attempt>.<sha7>`) and move the release tag. Every `build request` passes
+`--output-upload --output-retention 7d`, so each build can be downloaded or installed in the Capgo cloud
+simulator for 7 days. Runs are queued per channel (`capgo-release-<channel>`, `queue: max`), never cancelled.
+
+**Secrets and credentials.** The only GitHub secret is the `CAPGO_TOKEN` org secret (it needs app admin
+rights). Signing and store credentials are stored on Capgo for `app.capgo.browser` (`bunx @capgo/cli@latest
+build credentials push app.capgo.browser`; check with `build credentials remote-status app.capgo.browser`):
+the iOS certificate, provisioning profile and App Store Connect API key, and the Android keystore and Play
+service account. `build request` uses them automatically because the workflow passes no signing credential
+(do not add `--use-stored-credentials`, and do not put any signing secret in the build env: one such value
+makes the CLI ignore the stored credentials).
+
+- Release builds (`build_mode=release`, the default) require the stored store keys of **both** platforms:
+  `PLAY_CONFIG_JSON` (Google Play upload, production track, status completed) and `APPLE_KEY_ID`,
+  `APPLE_ISSUER_ID`, `APPLE_KEY_CONTENT` (App Store Connect upload, App Store review submission with automatic
+  release after approval, release notes "Bug fixes and improvements."). The detection job checks them before
+  either platform builds and fails if any is missing, because the baseline that follows raises the live
+  update floor and the new binary must reach both stores.
+- A release-mode native build always builds both platforms: `native_platform=android` or `ios` with
+  `build_mode=release` fails at detection. A release-mode native build must also run on a commit already on
+  `main` (the tag moves onto it).
+- `build_mode=debug` (manual dispatch) is a test build: Android uses `--no-playstore-upload` and iOS gets no
+  App Store Connect key from the workflow and keeps the project's build number (`--skip-build-number-bump`);
+  neither is submitted for review, and a debug build never reserves a version, publishes a baseline or moves
+  the release tag. It is a Capgo download link (7 days). Debug may use `native_platform=android` or `ios`.
+  Note: the App Store Connect key stored on Capgo cannot be excluded for a single build, so Capgo may still
+  upload an iOS debug build to App Store Connect/TestFlight (it is never submitted or released).
+
+**Native version reservation.** Before either platform of a release build starts, the
+`reserve-native-version` job pushes the tag `capgo-native-version-<version>` (for example
+`capgo-native-version-1.0.21`) onto the release commit. The workflow never moves or deletes it, so it survives a
+release that fails after one store already accepted its binary. A retry or new run from the same commit
+reuses it; a run from any other commit with that `package.json` version fails before building and asks for a
+version bump. Delete a reservation tag by hand (`git push origin :refs/tags/capgo-native-version-<version>`)
+only if you are sure no store received that version and no run for it is queued or running.
+
+**Bootstrap (once, before the first release).** Every run reads the release marker tag
+`capgo-native-production` (`capgo-native-<channel>` for other channels). Until it exists every automatic run
+fails, so no live update can reach the installed binaries before a native baseline is recorded. A manual
+`release_target=native` + `build_mode=debug` test build works before the tag exists (Capgo download only, no
+baseline, no tag). Create the tag in one of two ways:
+
+1. **You know the exact commit the store binaries were built from.** Tag it with their native version, then
+   re-run the workflow:
+
+   ```sh
+   git tag -a capgo-native-production -m 'native-version=<version of the shipped binaries>' <sha-of-that-exact-commit>
+   git push origin refs/tags/capgo-native-production
+   ```
+
+   The next native release then needs a `package.json` version above that native version.
+2. **The shipped commit is not known exactly.** Do not guess or tag an older commit. Set `version` in
+   `package.json` above the version in both stores, merge it into `main` (its push fails at detection, as
+   expected), then run **Capgo Release** manually **from `main`** with `release_target=native`,
+   `build_mode=release` and `native_platform=both`. That run builds and submits both platforms, uploads the
+   native baseline and creates the tag on its commit with `native-version=<package.json version>`. A bootstrap
+   dispatched from any other branch is refused.
+
+Correct either tag by hand only while no Capgo Release run is queued or running.
+
+**Channel prerequisite.** The channel must exist; every publishing job reads its current bundle and fails if it
+cannot. A channel with no bundle linked yet ("does not have a bundle linked") can only be seeded by a native
+release; a live update refuses to publish to it.
