@@ -419,17 +419,19 @@ jobs:
             while read -r RES_OBJ RES_REF; do
               [[ -n "$RES_REF" ]] || continue
               RES_NAME="${RES_REF#refs/tags/capgo-native-version-}"
+              RES_BASE="${RES_NAME%'^{}'}"
+              # Validate before using the name as an array key (an empty key, e.g. a tag "capgo-native-version-", is a bash error).
+              if [[ ! "$RES_BASE" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+                [[ "$RES_NAME" == *'^{}' ]] || echo "::warning::Ignoring reservation tag ${RES_REF#refs/tags/} (not MAJOR.MINOR.PATCH)."
+                continue
+              fi
               if [[ "$RES_NAME" == *'^{}' ]]; then
-                RESERVED_BY["${RES_NAME%'^{}'}"]="$RES_OBJ"
+                RESERVED_BY["$RES_BASE"]="$RES_OBJ"
               elif [[ -z "${RESERVED_BY[$RES_NAME]:-}" ]]; then
                 RESERVED_BY["$RES_NAME"]="$RES_OBJ"
               fi
             done <<< "$RESERVATIONS"
             for RES_VERSION in "${!RESERVED_BY[@]}"; do
-              if [[ ! "$RES_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-                echo "::warning::Ignoring reservation tag capgo-native-version-${RES_VERSION} (not MAJOR.MINOR.PATCH)."
-                continue
-              fi
               [[ "${RESERVED_BY[$RES_VERSION]}" != "$GITHUB_SHA" ]] || continue
               HIGHEST="$(printf '%s\n%s\n' "$RES_VERSION" "$APP_VERSION" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
               if [[ "$RES_VERSION" == "$APP_VERSION" || "$HIGHEST" != "$APP_VERSION" ]]; then
@@ -847,17 +849,19 @@ jobs:
           while read -r RES_OBJ RES_REF; do
             [[ -n "$RES_REF" ]] || continue
             RES_NAME="${RES_REF#refs/tags/capgo-native-version-}"
+            RES_BASE="${RES_NAME%'^{}'}"
+            # Validate before using the name as an array key (an empty key, e.g. a tag "capgo-native-version-", is a bash error).
+            if [[ ! "$RES_BASE" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              [[ "$RES_NAME" == *'^{}' ]] || echo "::warning::Ignoring reservation tag ${RES_REF#refs/tags/} (not MAJOR.MINOR.PATCH)."
+              continue
+            fi
             if [[ "$RES_NAME" == *'^{}' ]]; then
-              RESERVED_BY["${RES_NAME%'^{}'}"]="$RES_OBJ"
+              RESERVED_BY["$RES_BASE"]="$RES_OBJ"
             elif [[ -z "${RESERVED_BY[$RES_NAME]:-}" ]]; then
               RESERVED_BY["$RES_NAME"]="$RES_OBJ"
             fi
           done <<< "$RESERVATIONS"
           for RES_VERSION in "${!RESERVED_BY[@]}"; do
-            if [[ ! "$RES_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-              echo "::warning::Ignoring reservation tag capgo-native-version-${RES_VERSION} (not MAJOR.MINOR.PATCH)."
-              continue
-            fi
             [[ "${RESERVED_BY[$RES_VERSION]}" != "$GITHUB_SHA" ]] || continue
             HIGHEST="$(printf '%s\n%s\n' "$RES_VERSION" "$APP_VERSION" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
             if [[ "$RES_VERSION" == "$APP_VERSION" || "$HIGHEST" != "$APP_VERSION" ]]; then
@@ -1085,17 +1089,19 @@ jobs:
           while read -r RES_OBJ RES_REF; do
             [[ -n "$RES_REF" ]] || continue
             RES_NAME="${RES_REF#refs/tags/capgo-native-version-}"
+            RES_BASE="${RES_NAME%'^{}'}"
+            # Validate before using the name as an array key (an empty key, e.g. a tag "capgo-native-version-", is a bash error).
+            if [[ ! "$RES_BASE" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+              [[ "$RES_NAME" == *'^{}' ]] || echo "::warning::Ignoring reservation tag ${RES_REF#refs/tags/} (not MAJOR.MINOR.PATCH)."
+              continue
+            fi
             if [[ "$RES_NAME" == *'^{}' ]]; then
-              RESERVED_BY["${RES_NAME%'^{}'}"]="$RES_OBJ"
+              RESERVED_BY["$RES_BASE"]="$RES_OBJ"
             elif [[ -z "${RESERVED_BY[$RES_NAME]:-}" ]]; then
               RESERVED_BY["$RES_NAME"]="$RES_OBJ"
             fi
           done <<< "$RESERVATIONS"
           for RES_VERSION in "${!RESERVED_BY[@]}"; do
-            if [[ ! "$RES_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-              echo "::warning::Ignoring reservation tag capgo-native-version-${RES_VERSION} (not MAJOR.MINOR.PATCH)."
-              continue
-            fi
             [[ "${RESERVED_BY[$RES_VERSION]}" != "$GITHUB_SHA" ]] || continue
             HIGHEST="$(printf '%s\n%s\n' "$RES_VERSION" "$APP_VERSION" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
             if [[ "$RES_VERSION" == "$APP_VERSION" || "$HIGHEST" != "$APP_VERSION" ]]; then
