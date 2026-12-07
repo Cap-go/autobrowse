@@ -19,7 +19,7 @@
         "@capgo/capacitor-speech-recognition": "^8.4.5",
         "@capgo/capacitor-updater": "^8.53.1",
         "@capgo/oauth-loopback": "file:./plugins/oauth-loopback",
-        "capacitor-secure-storage-plugin": "^0.14.0",
+        "capacitor-secure-storage-plugin": "^0.15.0",
       },
       "devDependencies": {
         "@capacitor/cli": "^8.5.3",
@@ -224,7 +224,7 @@
 
     "cacheable": ["cacheable@2.5.0", "", { "dependencies": { "@cacheable/memory": "^2.2.0", "@cacheable/utils": "^2.5.0", "hookified": "^1.15.0", "keyv": "^5.6.0", "qified": "^0.10.1" } }, "sha512-60cyAOytib/OzBw1JNSoSV/boK1AtHryDIjvVBk7XbN4ugfkM3+Sry7fEjNgPMGgOjuaZPAp8ruZ0Cxafwyq9g=="],
 
-    "capacitor-secure-storage-plugin": ["capacitor-secure-storage-plugin@0.14.2", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-8+v5jg9HaizcKqVvz3LDhKrT94zfoE4DhsQ1GK3+Dj4KvWYb7qcwRsC0eQPFBuCUixRBjjofVizRhHyCCNM8lw=="],
+    "capacitor-secure-storage-plugin": ["capacitor-secure-storage-plugin@0.15.0", "", { "peerDependencies": { "@capacitor/core": ">=9.0.0" } }, "sha512-GvS6eKR5BM7ZtiHv1ajncgCdwSTlWk1yZWZqJDbX0PcNdYHXU5H2DwmKzX9wE35RvcgtQtyxfuUU0nxOYGHpDg=="],
 
     "chownr": ["chownr@3.0.0", "", {}, "sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g=="],
 
