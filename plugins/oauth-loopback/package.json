@@ -13,7 +13,7 @@
     "CapgoOAuthLoopback.podspec"
   ],
   "peerDependencies": {
-    "@capacitor/core": "^8.0.0"
+    "@capacitor/core": "^9.0.0"
   },
   "capacitor": {
     "ios": {
@@ -27,7 +27,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@capacitor/core": "^8.5.3",
+    "@capacitor/core": "^9.1.1",
     "typescript": "^6.0.0"
   }
 }
