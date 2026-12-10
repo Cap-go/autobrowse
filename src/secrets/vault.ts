@@ -65,7 +65,7 @@ export class SecretVault {
     this.loaded ??= (async () => {
       const raw = await secureGet(INDEX_KEY);
       if (!raw) return;
-      let index: SecretMeta[] = [];
+      let index: SecretMeta[];
       try {
         index = JSON.parse(raw) as SecretMeta[];
       } catch {

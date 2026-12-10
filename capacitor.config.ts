@@ -19,6 +19,11 @@ const config: CapacitorConfig = {
     backgroundColor: '#212121',
   },
   plugins: {
+    // Capacitor 9 defaults Android insetsHandling to 'native', which stops injecting the
+    // --safe-area-inset-* CSS variables that src/styles.css reads. Keep the Capacitor 8 behavior.
+    SystemBars: {
+      insetsHandling: 'css',
+    },
     SecureStoragePlugin: {},
     // Capgo live updates: web-layer fixes ship without App Store review.
     // Delta uploads (only changed files) keep downloads tiny.
