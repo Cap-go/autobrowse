@@ -95,6 +95,14 @@ bunx @capacitor/assets generate --ios --android --iconBackgroundColor '#14c7c0' 
 Web-layer changes (everything in `src/`) ship instantly with [Capgo](https://capgo.app)
 live updates, no App Store review. Delta updates send only changed files.
 
+The app discloses this to users (Settings, "Live updates" note in the About footer) and to App Review
+(the "Live updates disclosure (Capgo)" block in `store/metadata.md`), as required by App Review
+Guideline 2.5.19. Keep live updates to bug fixes and small improvements of the reviewed app: they must
+not change its primary purpose (DPLA 3.3.1(B), Guideline 2.5.2). The **Capgo Release** workflow routes
+any native code, native config or permission change to a native store build, which is what the
+disclosure states. If a change makes the disclosure inaccurate, update the in-app text
+(`LIVE_UPDATES_NOTE` in `src/ui/app.ts`) and the review notes in the same PR.
+
 Releases are shipped by the **Capgo Release** workflow (`.github/workflows/capgo.yml`) on every push to
 `main` that touches the app (see "Capgo CI" below); to start one, run it manually with
 `release_target=auto` (see below before forcing `ota`).

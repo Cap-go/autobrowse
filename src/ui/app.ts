@@ -617,7 +617,7 @@ function link(label: string, url: string): HTMLElement {
 
 /** Plain disclosure of Capgo live updates, shown in the Settings About footer (App Review Guideline 2.5.19). */
 const LIVE_UPDATES_NOTE =
-  "Auto Browse uses Capgo live updates to deliver bug fixes and small improvements between App Store and Google Play releases. Live updates only change the app's web content. New features and permissions always come through a store update.";
+  "Auto Browse uses Capgo live updates to deliver bug fixes and small improvements between App Store and Google Play releases. Live updates only change the app's web content. New native features and permissions always come through a store update.";
 
 /** "Version 1.0.0 · update 1.0.2": native app version, then the live Capgo bundle when one is active. */
 async function versionLine(): Promise<string> {
