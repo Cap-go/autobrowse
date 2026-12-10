@@ -557,6 +557,13 @@ export class App {
         h('p', { class: 'about-version' }, await versionLine()),
         h('p', { class: 'about-maker' }, 'Made by ', maker),
         h('p', { class: 'about-note' }, 'Not affiliated with OpenAI.'),
+        h(
+          'p',
+          { class: 'about-note about-updates' },
+          h('strong', {}, 'Live updates'),
+          h('br', {}),
+          LIVE_UPDATES_NOTE,
+        ),
         capgo,
       ),
     );
@@ -608,12 +615,16 @@ function link(label: string, url: string): HTMLElement {
 }
 
 
-/** "Version 1.0.0 · 1.0.2": native app version, then the live Capgo bundle when one is active. */
+/** Plain disclosure of Capgo live updates, shown in the Settings About footer (App Review Guideline 2.5.19). */
+const LIVE_UPDATES_NOTE =
+  "Auto Browse uses Capgo live updates to deliver bug fixes and small improvements between App Store and Google Play releases. Live updates only change the app's web content. New features and permissions always come through a store update.";
+
+/** "Version 1.0.0 · update 1.0.2": native app version, then the live Capgo bundle when one is active. */
 async function versionLine(): Promise<string> {
   if (!Capacitor.isNativePlatform()) return `Version ${APP_VERSION}`;
   try {
     const info = await CapacitorUpdater.current();
-    return info.bundle.id === 'builtin' ? `Version ${info.native}` : `Version ${info.native} · ${info.bundle.version}`;
+    return info.bundle.id === 'builtin' ? `Version ${info.native}` : `Version ${info.native} · update ${info.bundle.version}`;
   } catch {
     return `Version ${APP_VERSION}`;
   }
