@@ -2453,6 +2453,15 @@ body {
   max-width: 300px;
 }
 
+.about-updates {
+  margin-top: 6px;
+}
+
+.about-updates strong {
+  color: var(--muted);
+  font-weight: 600;
+}
+
 .capgo-pill {
   margin-top: 10px;
   display: inline-flex;
