@@ -17,7 +17,7 @@
         "@capgo/capacitor-inappbrowser": "^9.0.2",
         "@capgo/capacitor-native-navigation": "^9.2.0",
         "@capgo/capacitor-speech-recognition": "^9.0.0",
-        "@capgo/capacitor-updater": "^9.0.6",
+        "@capgo/capacitor-updater": "^9.1.0",
         "@capgo/oauth-loopback": "file:./plugins/oauth-loopback",
         "capacitor-secure-storage-plugin": "^0.15.0",
       },
@@ -66,7 +66,7 @@
 
     "@capgo/capacitor-speech-recognition": ["@capgo/capacitor-speech-recognition@9.0.0", "", { "peerDependencies": { "@capacitor/core": "^9.0.0" } }, "sha512-J/ycyNyv4nsIVJF8uygabqOP09Cyko/D03Qn2buKxDy6/kwSWbj8Sw5j7dgZrosZqEfNB+JzYJIj8r8qRAZuZA=="],
 
-    "@capgo/capacitor-updater": ["@capgo/capacitor-updater@9.0.6", "", { "peerDependencies": { "@capacitor/core": "^9.0.0" } }, "sha512-v8qDjvGUYcTMHnIJHyd+2Nka+JfxA3xWwXi4ZF+L48wb4XjgZVB1+1dhr1pCO99mAfsjw96K1MBNVQ929DWFyQ=="],
+    "@capgo/capacitor-updater": ["@capgo/capacitor-updater@9.1.0", "", { "peerDependencies": { "@capacitor/core": "^9.0.0" } }, "sha512-9DIOctReOwWjOp13KXaeuzKGHsw5CZ09G7maN442mqURpdAtDF150jfjppiPW0mbxjWTAdcKoeOXA0xxbv1W9w=="],
 
     "@capgo/oauth-loopback": ["@capgo/oauth-loopback@file:plugins/oauth-loopback", { "devDependencies": { "@capacitor/core": "^9.1.1", "typescript": "^6.0.0" }, "peerDependencies": { "@capacitor/core": "^9.0.0" } }],
 
