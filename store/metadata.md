@@ -149,7 +149,7 @@ Auto Browse is a WebKit browser with an optional AI agent.
 To test the AI agent, tap "Continue with ChatGPT" and sign in with the demo
 ChatGPT account provided in the Sign-In Information fields (no 2FA).
 
-- Sign out and data clearing: Settings (gear icon) > Sign out /
+- Sign out and data clearing: "..." menu at the top right > Settings > Sign out /
   "Close browser and clear session". No account is created by this app, so
   there is no account to delete; signing out deletes all stored tokens from
   the Keychain.

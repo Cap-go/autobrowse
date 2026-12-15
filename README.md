@@ -92,8 +92,11 @@ bunx @capacitor/assets generate --ios --android --iconBackgroundColor '#14c7c0' 
 
 ## Live updates (Capgo)
 
-Web-layer changes (everything in `src/`) ship instantly with [Capgo](https://capgo.app)
-live updates, no App Store review. Delta updates send only changed files.
+Compatible web changes normally ship through [Capgo](https://capgo.app) live updates.
+For new features, including web-only features, bump the package version above the last native
+release and include `[skip ci]` in the merge commit title. Run **Capgo Release** manually
+from that commit with `release_target=native`, `native_platform=both` and `build_mode=release`.
+Verify the review notes first. Delta updates send only changed files.
 
 The app discloses this to users (Settings, "Live updates" note in the About footer) and to App Review
 (the "Live updates disclosure (Capgo)" block in `store/metadata.md`), as required by App Review
