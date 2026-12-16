@@ -27,3 +27,7 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# WorkManager (via capacitor-updater) pulls Room 2.6.1, whose consumer rule only keeps the class. R8 full mode then
+# strips the generated WorkDatabase_Impl no-arg constructor that Room instantiates reflectively: launch crash.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
