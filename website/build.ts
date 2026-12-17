@@ -137,7 +137,7 @@ const privacy: Page = {
   description: 'What Auto Browse does with your data, what is shared with OpenAI and how to control it.',
   body: `<article class="doc">
 <h1>Privacy Policy</h1>
-<p class="muted">Last updated: ${UPDATED}</p>
+<p class="muted">Last updated: December 17, 2026</p>
 <p>Auto Browse ("the app") is made by Digital shift OU, operating Capgo ("we"). This policy explains what happens to your data when you use the app on iOS or Android, or visit autobrowse.dev.</p>
 
 <h2>Summary</h2>
@@ -175,7 +175,7 @@ const privacy: Page = {
 <p>If you tap "Report" on an answer and send the report, the app sends us the reported answer, the message that led to it, your reason, an optional comment, and the platform and app version, so we can review problems with AI output. This is sent only when you choose to send a report. It is delivered by email to our team and is not used for anything else.</p>
 
 <h2>App updates</h2>
-<p>The app downloads updates to its web code from Capgo's update service. This request contains the app version and a random device identifier used only to deliver the right update. It contains no personal data.</p>
+<p>Starting with iOS 1.0.21, updates come through the App Store. Earlier builds and Android builds with automatic updates download changes to their web code from Capgo's update service. This request contains the app version and a random device identifier used only to deliver the right update. It contains no personal data.</p>
 
 <h2>Websites you visit</h2>
 <p>Websites you open in the app may collect data under their own privacy policies, like in any browser.</p>
