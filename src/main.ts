@@ -1,7 +1,6 @@
 import { App } from './ui/app';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { setAppActive } from './agent/lifecycle';
 import { trackKeyboard } from './ui/keyboard';
 
@@ -10,10 +9,6 @@ if (!root) {
   throw new Error('Missing #app root');
 }
 
-/** Tell Capgo this bundle works, only once the app rendered (otherwise it rolls back automatically). */
-const appReady = (): void => {
-  if (Capacitor.isNativePlatform()) void CapacitorUpdater.notifyAppReady().catch(() => undefined);
-};
 trackKeyboard();
 void CapApp.addListener('appStateChange', ({ isActive }) => setAppActive(isActive));
 const app = new App(root);
@@ -41,12 +36,10 @@ if (demo) {
   void app
     .init()
     .then(async () => {
-      appReady();
       const launch = await CapApp.getLaunchUrl().catch(() => undefined);
       if (launch?.url) openLink(launch.url);
     })
     .catch((error: unknown) => {
-      // Not marked ready: Capgo rolls a broken live update back on next launch.
       root.textContent = `Auto Browse could not start. Close and reopen the app. (${error instanceof Error ? error.message : String(error)})`;
     });
 }

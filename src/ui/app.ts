@@ -12,11 +12,11 @@ import { haptics } from './haptics';
 import { friendlyError, openExternal, row, toast } from './helpers';
 import { vault } from '../secrets/vault';
 import { Capacitor } from '@capacitor/core';
-import { CapacitorUpdater } from '@capgo/capacitor-updater';
+import { App as CapApp } from '@capacitor/app';
 
 export type Screen = 'onboarding' | 'connect' | 'main';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.21';
 
 const ONBOARDING = [
   {
@@ -557,13 +557,6 @@ export class App {
         h('p', { class: 'about-version' }, await versionLine()),
         h('p', { class: 'about-maker' }, 'Made by ', maker),
         h('p', { class: 'about-note' }, 'Not affiliated with OpenAI.'),
-        h(
-          'p',
-          { class: 'about-note about-updates' },
-          h('strong', {}, 'Live updates'),
-          h('br', {}),
-          LIVE_UPDATES_NOTE,
-        ),
         capgo,
       ),
     );
@@ -615,16 +608,10 @@ function link(label: string, url: string): HTMLElement {
 }
 
 
-/** Plain disclosure of Capgo live updates, shown in the Settings About footer (App Review Guideline 2.5.19). */
-const LIVE_UPDATES_NOTE =
-  "Auto Browse uses Capgo live updates to deliver bug fixes and small improvements between App Store and Google Play releases. Live updates only change the app's web content. New native features and permissions always come through a store update.";
-
-/** "Version 1.0.0 · update 1.0.2": native app version, then the live Capgo bundle when one is active. */
 async function versionLine(): Promise<string> {
   if (!Capacitor.isNativePlatform()) return `Version ${APP_VERSION}`;
   try {
-    const info = await CapacitorUpdater.current();
-    return info.bundle.id === 'builtin' ? `Version ${info.native}` : `Version ${info.native} · update ${info.bundle.version}`;
+    return `Version ${(await CapApp.getInfo()).version}`;
   } catch {
     return `Version ${APP_VERSION}`;
   }

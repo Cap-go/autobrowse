@@ -1,70 +1,6 @@
 name: Capgo Release
 
-# Every push to main that touches the app ships to Capgo:
-# - web-only change -> Capgo Live Update (delta OTA bundle) on the channel; users get it on next background/launch
-# - native change   -> Capgo Build for iOS + Android (new plugin, permissions, native config...), then the
-#                      matching web bundle is uploaded as the channel's new native baseline
-# Pull requests are checked by ci.yml; this workflow does not run on them.
-#
-# Release marker tag: `capgo-native-<channel>` (capgo-native-production) points at the commit of the last
-# successful native release (both platforms built in release mode + baseline uploaded). Only
-# upload-native-baseline moves it, so a failed release never "forgets" native changes: they stay in the
-# tag..HEAD diff until a release succeeds. If the tag does not exist, automatic runs fail; a manual
-# release_target=native release (release mode, both platforms, dispatched from the default branch)
-# bootstraps it, and a manual release_target=native build_mode=debug test build also works without it
-# (see detect-release).
-# Correct the tag by hand only while no Capgo Release run is queued or running (the release concurrency
-# group serializes every workflow tag move and upload; a hand edit is outside it).
-#
-# Routing (detect-release): a manual ota/native choice from the Actions tab wins; otherwise any native
-# source/config change between the tag and HEAD (ios/, android/, capacitor.config.*, the native parts of
-# the local plugins under plugins/) or a change of the resolved @capacitor/core|ios|android versions in
-# bun.lock goes native; otherwise Capgo decides with `bundle releaseType` (which only compares native
-# plugin metadata with the channel's bundle). Follows
-# https://capgo.app/docs/builder/ci-ota-or-native/ and https://capgo.app/docs/live-updates/native-ota-channel-workflow/
-#
-# Versions: the native version is the root package.json `version` (MAJOR.MINOR.PATCH), synced into both
-# binaries (--sync-ios-version --sync-android-version, with --skip-marketing-version-bump so iOS does not
-# bump it on its own). A release-mode native release requires it strictly greater than the native version on
-# the release tag, so every native release ships one new version on both platforms.
-# OTA bundles are <version>+build.<run>.<attempt>.<sha7>, native baselines <version>+native.<run>.<attempt>.<sha7>:
-# build metadata keeps the same semver precedence as the native version, so "Updates Under Native: No"
-# (disableAutoUpdateUnderNative) does not block them.
-#
-# Channel strategy: min_update_version floors are only enforced when the channel blocks updates with the
-# "metadata" strategy, so both upload jobs (idempotently) run
-# `channel set <channel> app.capgo.browser --disable-auto-update metadata` before uploading.
-# Live updates use the release tag's native version as their floor (--min-update-version), not the
-# channel's current floor.
-#
-# Signing and store credentials (iOS certificate/provisioning profile/App Store Connect API key, Android
-# keystore/Play service account) are stored on Capgo for app.capgo.browser (`build credentials push`).
-# `build request` uses them automatically when no signing credential is given by flag or env var, so the
-# build jobs pass none (no --use-stored-credentials either, and no signing secret in the build env: a single
-# one switches the CLI to local credentials only). Release builds need the store keys among them:
-# PLAY_CONFIG_JSON (Play production upload) and APPLE_KEY_ID/APPLE_ISSUER_ID/APPLE_KEY_CONTENT (App Store
-# Connect upload), because the baseline and tag move raise the live update floor, so the new binary must
-# reach users through both stores. The floor advances at store
-# submission (the workflow does not wait for App Store approval): older iOS binaries get no new live
-# updates until users install the approved version, a gap accepted for the review window. detect-release checks the stored keys of both platforms before either
-# build starts, so one store can never receive a release whose other platform cannot ship. Release Android
-# builds go to the Play production track as completed; release iOS builds are submitted to App Store review
-# and released automatically after approval. Every `build request` passes --output-upload
-# --output-retention 7d: the finished build is kept on Capgo for 7 days and can be installed in the Capgo
-# cloud simulator (iOS also gets a simulator build, Android installs the APK).
-#
-# Platforms: a release-mode native build always builds both platforms (detect-release refuses
-# native_platform=android|ios with build_mode=release). A single-platform build is a test build only:
-# manual dispatch with build_mode=debug, never submitted to store review, never followed by a baseline or a
-# tag move. Android debug builds skip Google Play (--no-playstore-upload). iOS debug builds get no App Store
-# Connect key from the workflow, but the key stored on Capgo cannot be excluded for one build, so Capgo may
-# still upload them to App Store Connect/TestFlight (never submitted for review or released).
-#
-# Version reservation: before either platform of a release-mode native build starts, reserve-native-version
-# pushes the tag `capgo-native-version-<version>` onto the release commit (it is never moved or deleted by the
-# workflow). A store can therefore only ever receive a given native version from one commit: a retry from the
-# same commit reuses its reservation, and any other commit asking for a reserved version fails until
-# package.json is bumped, even when the earlier release failed after one store accepted its binary.
+# Manual native releases only. Pushes still run verification.
 
 on:
   push:
@@ -88,14 +24,11 @@ on:
         default: production
         type: string
       release_target:
-        description: Let Capgo decide, force live update (OTA), or force native build
+        description: Build a native binary
         required: true
-        default: auto
+        default: native
         type: choice
-        options:
-          - auto
-          - ota
-          - native
+        options: [native]
       native_platform:
         description: Native platform when a native build runs (android or ios only with build_mode=debug)
         required: true
@@ -165,6 +98,7 @@ jobs:
           if-no-files-found: error
 
   detect-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_target == 'native'
     name: Detect Capgo release type
     runs-on: ubuntu-latest
     needs: verify
@@ -1294,13 +1228,10 @@ jobs:
   # it, older iOS binaries keep their current bundle but get no new live updates (an accepted gap for the
   # review window; Android goes straight to the Play production track).
   upload-native-baseline:
-    name: Native baseline bundle (Capgo)
+    name: Native baseline (disabled while the updater is absent)
     runs-on: ubuntu-latest
     needs: [verify, detect-release, build-android, build-ios]
-    if: >
-      needs.detect-release.outputs.release_type == 'native' &&
-      needs.build-android.result == 'success' && needs.build-ios.result == 'success' &&
-      (github.event.inputs.build_mode || 'release') == 'release'
+    if: ${{ false }} # No bundle delivery.
     permissions:
       # Push the release tag.
       contents: write
